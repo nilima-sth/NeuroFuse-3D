@@ -1,0 +1,27 @@
+input_dir: mri_data_original
+output_dir: data/processed
+intermediate_dir: data/processed/.intermediate
+
+preprocessing:
+  target_spacing: [1.5, 1.5, 1.5]
+  output_shape: [128, 128, 128]
+  crop_center_method: hdbet_mask_bbox_center
+  lower_percentile: 0.5
+  upper_percentile: 99.5
+  n4_shrink_factor: 4
+  n4_maximum_iterations: [50, 50, 50, 50]
+  hdbet_device: cpu
+  disable_hdbet_tta: true
+  hdbet_batch_size: 16
+  centroid_offset_warn_voxels: 8.0
+  boundary_margin_voxels: 2
+  normalized_mean_tolerance: 0.05
+  normalized_std_tolerance: 0.05
+  foreground_fraction_warning_range: [0.01, 0.75]
+
+dataset:
+  raw_mri_dir: mri_data_original
+  cdr_csv: data/source_metadata/OASIS3_UDSb4_cdr.csv
+  manifest_output: data/manifests/mri_manifest.csv
+  report_output: data/manifests/dataset_preparation_report.json
+  temporal_window_days: 180
