@@ -10,7 +10,7 @@ preprocessing:
   upper_percentile: 99.5
   n4_shrink_factor: 4
   n4_maximum_iterations: [50, 50, 50, 50]
-  hdbet_device: cpu
+  hdbet_device: cuda
   disable_hdbet_tta: true
   hdbet_batch_size: 16
   centroid_offset_warn_voxels: 8.0
