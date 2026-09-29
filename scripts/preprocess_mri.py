@@ -67,13 +67,14 @@ def main() -> int:
     report = process_dataset(config, force=args.force, limit=args.limit)
     print(f"Preprocessing status: {report['status']}")
     print(f"Report: {config.output_dir / 'preprocessing_report.json'}")
-    if report["status"] not in {"completed", "completed_with_warnings"}:
+    if report["status"] not in {"completed", "completed_with_warnings", "completed_with_qc_exclusions"}:
         reason = report.get("failure_reason") or report.get("preflight_failure")
         if reason:
             print(f"Reason: {reason}", file=sys.stderr)
         return 1
     print(
-        "Processed: {successfully_processed}; skipped: {skipped}; failed: {preprocessing_failures}".format(
+        "Processed: {successfully_processed}; reused: {reused}; QC excluded: {preprocessing_excluded_qc}; "
+        "technical failures: {technical_failures}".format(
             **report["summary"]
         )
     )

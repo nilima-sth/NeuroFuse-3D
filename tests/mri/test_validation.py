@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+import json
 from pathlib import Path
 
 import nibabel as nib
@@ -33,3 +34,21 @@ def test_validation_detects_wrong_shape_and_directory_counts(tmp_path: Path):
     report = validate_directory(config.output_dir, config)
     assert report["summary"]["checked"] == 1
     assert report["summary"]["FAIL"] == 1
+    json.dumps(report)
+
+
+def test_validation_ignores_hidden_intermediate_and_diagnostic_niftis(tmp_path: Path):
+    config = PreprocessingConfig(tmp_path, tmp_path / "manifest.csv", tmp_path / "processed", tmp_path / "intermediate")
+    final = config.output_dir / "class" / "final.nii.gz"
+    final.parent.mkdir(parents=True)
+    nib.save(nib.Nifti1Image(np.ones((128, 128, 128), dtype=np.float32), np.diag([1.5, 1.5, 1.5, 1])), final)
+    hidden = config.output_dir / ".intermediate" / "wrong.nii.gz"
+    hidden.parent.mkdir(parents=True)
+    nib.save(nib.Nifti1Image(np.ones((2, 2, 2), dtype=np.float32), np.eye(4)), hidden)
+    diagnostic = config.output_dir / ".diagnostics" / "wrong.nii.gz"
+    diagnostic.parent.mkdir(parents=True)
+    nib.save(nib.Nifti1Image(np.ones((2, 2, 2), dtype=np.float32), np.eye(4)), diagnostic)
+
+    report = validate_directory(config.output_dir, config)
+
+    assert report["summary"]["checked"] == 1

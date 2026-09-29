@@ -54,6 +54,16 @@ def write_manifest(config: PreprocessingConfig, rows: list[dict]) -> None:
     pd.DataFrame(rows).to_csv(config.manifest_path, index=False)
 
 
+def write_valid_hdbet_pair(config: PreprocessingConfig, relative: Path) -> None:
+    paths = pipeline._scan_paths(relative, config)
+    paths["brain_file"].parent.mkdir(parents=True, exist_ok=True)
+    brain = np.ones((8, 8, 8), dtype=np.float32)
+    mask = np.ones((8, 8, 8), dtype=np.uint8)
+    affine = np.eye(4)
+    nib.save(nib.Nifti1Image(brain, affine), paths["brain_file"])
+    nib.save(nib.Nifti1Image(mask, affine), paths["brain_mask_file"])
+
+
 def test_manifest_selects_only_eligible_records_and_excludes_ineligible(tmp_path: Path):
     config = make_config(tmp_path)
     write_manifest(config, [
@@ -248,10 +258,8 @@ def test_dataset_reuses_existing_hdbet_outputs_without_batch_call(tmp_path: Path
     source = config.raw_mri_dir / relative
     source.parent.mkdir(parents=True)
     source.touch()
-    paths = pipeline._scan_paths(relative, config)
-    paths["brain_file"].parent.mkdir(parents=True)
-    paths["brain_file"].touch()
-    paths["brain_mask_file"].touch()
+    write_valid_hdbet_pair(config, relative)
+    monkeypatch.setattr(pipeline, "require_hdbet", lambda: "hd-bet")
     monkeypatch.setattr(pipeline, "prepare_hdbet_batch", lambda *_args, **_kwargs: pytest.fail("batch should not run"))
     monkeypatch.setattr(pipeline, "_postprocess_hdbet_outputs", _successful_postprocess)
     report = process_dataset(config)
@@ -275,6 +283,7 @@ def test_dataset_batches_missing_outputs_and_force_recomputes(tmp_path: Path, mo
 
     monkeypatch.setattr(pipeline, "prepare_hdbet_batch", fake_prepare)
     monkeypatch.setattr(pipeline, "_postprocess_hdbet_outputs", _successful_postprocess)
+    monkeypatch.setattr(pipeline, "require_hdbet", lambda: "hd-bet")
     first = process_dataset(config)
     assert first["summary"]["successfully_processed"] == 2
     assert calls == [paths]
@@ -299,12 +308,62 @@ def test_existing_adjacent_metadata_is_migrated_to_metadata_hierarchy(tmp_path: 
     relative = Path("folder/OAS30001_MR_d0000.nii.gz")
     paths = pipeline._scan_paths(relative, config)
     paths["output_file"].parent.mkdir(parents=True)
-    paths["output_file"].touch()
+    rng = np.random.default_rng(31)
+    data = rng.normal(size=(128, 128, 128)).astype(np.float32)
+    nib.save(nib.Nifti1Image(data, np.diag([1.5, 1.5, 1.5, 1])), paths["output_file"])
     legacy = paths["output_file"].with_name(f"{paths['output_file'].name}.metadata.json")
-    legacy.write_text(json.dumps({"configuration_fingerprint": config.fingerprint()}), encoding="utf-8")
+    legacy.write_text(json.dumps({
+        "configuration_fingerprint": config.fingerprint(), "qc_status": "PASS", "qc_reasons": [],
+        "mask_retention": {"removed_mask_voxel_count": 0},
+    }), encoding="utf-8")
     assert pipeline._existing_output_status(paths["output_file"], paths["metadata_file"], config)
     assert paths["metadata_file"].is_file()
     assert not legacy.exists()
+
+
+def test_corrupt_or_unacceptable_existing_final_is_not_reusable(tmp_path: Path):
+    config = make_config(tmp_path)
+    relative = Path("folder/OAS30001_MR_d0000.nii.gz")
+    paths = pipeline._scan_paths(relative, config)
+    paths["output_file"].parent.mkdir(parents=True)
+    paths["output_file"].write_text("not a nifti", encoding="utf-8")
+    paths["metadata_file"].parent.mkdir(parents=True)
+    paths["metadata_file"].write_text(json.dumps({
+        "configuration_fingerprint": config.fingerprint(), "qc_status": "FAIL",
+        "mask_retention": {"removed_mask_voxel_count": 12},
+    }), encoding="utf-8")
+    with pytest.raises(RuntimeError):
+        pipeline._existing_output_status(paths["output_file"], paths["metadata_file"], config)
+
+
+def test_existing_resampled_mask_failure_becomes_qc_exclusion_without_output(tmp_path: Path):
+    config = make_config(tmp_path)
+    relative = Path("folder/OAS30001_MR_d0000.nii.gz")
+    write_manifest(config, [{
+        "relative_path": relative.as_posix(), "eligible_for_training": True,
+        "target_class": 1, "target_label": "Early Impairment",
+    }])
+    source = config.raw_mri_dir / relative
+    source.parent.mkdir(parents=True)
+    source.touch()
+    write_valid_hdbet_pair(config, relative)
+    paths = pipeline._scan_paths(relative, config)
+    paths["resampled_brain_mask_file"].parent.mkdir(parents=True)
+    mask = np.zeros((140, 140, 170), dtype=np.uint8)
+    mask[20:120, 20:120, 5:155] = 1
+    nib.save(nib.Nifti1Image(mask, np.diag([1.5, 1.5, 1.5, 1])), paths["resampled_brain_mask_file"])
+
+    report = process_dataset(config)
+
+    assert report["summary"]["temporal_eligible"] == 1
+    assert report["summary"]["model_ready"] == 0
+    assert report["summary"]["preprocessing_excluded_qc"] == 1
+    exclusion = report["exclusions"][0]
+    assert exclusion["preprocessing_outcome"] == "EXCLUDED_QC"
+    assert exclusion["target_class"] == 1
+    assert exclusion["mask_retention"]["removed_mask_voxel_count"] > 0
+    assert not paths["output_file"].exists()
+    assert pd.read_csv(config.manifest_path).loc[0, "eligible_for_training"]
 
 
 def test_batch_and_direct_hdbet_orchestration_preserve_preprocessing_result(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
@@ -340,6 +399,7 @@ def test_batch_and_direct_hdbet_orchestration_preserve_preprocessing_result(tmp_
 
     monkeypatch.setattr(pipeline, "run_hdbet", fake_single)
     monkeypatch.setattr(pipeline, "run_hdbet_batch", fake_batch)
+    monkeypatch.setattr(pipeline, "require_hdbet", lambda: "hd-bet")
     assert process_scan(relative, direct)["status"] == "success"
     assert process_dataset(batched)["status"] in {"completed", "completed_with_warnings"}
     direct_data = nib.load(str(direct.output_dir / relative)).get_fdata(dtype=np.float32)
@@ -375,7 +435,7 @@ def test_dataset_status_becomes_completed_with_failures(tmp_path: Path, monkeypa
 
 def test_configuration_loads_successfully():
     config = load_config(PROJECT_ROOT / "configs/mri_preprocessing.yaml")
-    assert config.hdbet_device == "cpu"
+    assert config.hdbet_device == "cuda"
     assert config.manifest_path.name == "mri_manifest.csv"
     assert config.output_shape == (128, 128, 128)
     assert config.crop_center_method == "hdbet_mask_bbox_center"

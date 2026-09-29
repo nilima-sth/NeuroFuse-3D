@@ -403,9 +403,34 @@ def _legacy_sidecar_path(output_path: Path) -> Path:
     return output_path.with_name(f"{output_path.name}.metadata.json")
 
 
+def _validate_final_nifti(output_path: Path, config: PreprocessingConfig) -> None:
+    """Raise when a purported final output cannot safely be reused."""
+    try:
+        image = nib.load(str(output_path))
+        volume = np.asarray(image.dataobj, dtype=np.float32)
+    except Exception as error:
+        raise RuntimeError("Existing output is not a readable NIfTI; rerun from valid intermediates.") from error
+    if image.ndim != 3 or tuple(image.shape) != config.output_shape:
+        raise RuntimeError("Existing output has the wrong shape; rerun from valid intermediates.")
+    if np.dtype(image.get_data_dtype()) != np.dtype(np.float32):
+        raise RuntimeError("Existing output is not float32; rerun from valid intermediates.")
+    if not np.allclose(image.header.get_zooms()[:3], config.target_spacing, rtol=0, atol=1e-4):
+        raise RuntimeError("Existing output has the wrong spacing; rerun from valid intermediates.")
+    if not np.isfinite(volume).all():
+        raise RuntimeError("Existing output contains NaN or Inf; rerun from valid intermediates.")
+    foreground = volume[volume != 0]
+    if foreground.size == 0:
+        raise RuntimeError("Existing output has an empty foreground; rerun from valid intermediates.")
+    if (
+        abs(float(foreground.mean())) > config.normalized_mean_tolerance
+        or abs(float(foreground.std()) - 1.0) > config.normalized_std_tolerance
+    ):
+        raise RuntimeError("Existing output fails normalization validation; rerun from valid intermediates.")
+
+
 def _existing_output_status(
     output_path: Path, metadata_path: Path, config: PreprocessingConfig,
-) -> str | None:
+) -> dict[str, Any] | None:
     if not output_path.exists():
         return None
     sidecar = metadata_path
@@ -422,7 +447,40 @@ def _existing_output_status(
         raise RuntimeError("Existing output provenance sidecar is unreadable; rerun with --force.") from error
     if metadata.get("configuration_fingerprint") != config.fingerprint():
         raise RuntimeError("Existing output uses a different preprocessing configuration; rerun with --force.")
-    return "existing output matches current configuration"
+    if metadata.get("qc_status") not in {"PASS", "WARNING"}:
+        raise RuntimeError("Existing output has an unacceptable prior QC status; rerun from valid intermediates.")
+    retention = metadata.get("mask_retention")
+    if not isinstance(retention, dict) or retention.get("removed_mask_voxel_count") != 0:
+        raise RuntimeError("Existing output lacks acceptable zero-loss mask-retention provenance; rerun from valid intermediates.")
+    _validate_final_nifti(output_path, config)
+    return {
+        "reason": "existing output matches current configuration and validation",
+        "qc": {
+            "qc_status": metadata["qc_status"],
+            "qc_reasons": metadata.get("qc_reasons", []),
+            "mask_retention": retention,
+        },
+        "mask_retention": retention,
+    }
+
+
+def _validate_hdbet_intermediates(brain_path: Path, mask_path: Path) -> None:
+    """Verify reusable HD-BET outputs before skipping the expensive segmentation stage."""
+    try:
+        brain = nib.load(str(brain_path))
+        mask = nib.load(str(mask_path))
+        brain_data = np.asarray(brain.dataobj, dtype=np.float32)
+        mask_data = np.asarray(mask.dataobj, dtype=np.float32)
+    except Exception as error:
+        raise RuntimeError("Reusable HD-BET outputs are unreadable.") from error
+    if brain.ndim != 3 or mask.ndim != 3 or brain.shape != mask.shape:
+        raise RuntimeError("Reusable HD-BET brain and mask shapes are incompatible.")
+    if not np.allclose(brain.affine, mask.affine, rtol=0, atol=1e-4):
+        raise RuntimeError("Reusable HD-BET brain and mask grids are incompatible.")
+    if not np.isfinite(brain_data).all() or not np.isfinite(mask_data).all():
+        raise RuntimeError("Reusable HD-BET outputs contain NaN or Inf.")
+    if not np.any(brain_data != 0) or not np.any(mask_data > 0):
+        raise RuntimeError("Reusable HD-BET outputs have empty foreground.")
 
 
 def _scan_paths(relative_path: Path, config: PreprocessingConfig) -> dict[str, Path]:
@@ -447,6 +505,19 @@ def _scan_record(relative_path: Path, config: PreprocessingConfig) -> dict[str, 
     }
 
 
+def _attach_manifest_fields(record: dict[str, Any], manifest_row: pd.Series | None) -> dict[str, Any]:
+    """Attach CDR-derived manifest fields without ever using source folders as labels."""
+    if manifest_row is None:
+        return record
+    target_class = manifest_row.get("target_class")
+    target_label = manifest_row.get("target_label")
+    return {
+        **record,
+        "target_class": None if pd.isna(target_class) else int(target_class),
+        "target_label": None if pd.isna(target_label) else str(target_label),
+    }
+
+
 def _prepare_canonical(relative_path: Path, config: PreprocessingConfig, *, force: bool) -> Path:
     paths = _scan_paths(relative_path, config)
     source_path = config.raw_mri_dir / relative_path
@@ -455,6 +526,50 @@ def _prepare_canonical(relative_path: Path, config: PreprocessingConfig, *, forc
     if force or not paths["canonical_file"].is_file():
         load_and_canonicalize(source_path, paths["canonical_file"])
     return paths["canonical_file"]
+
+
+def _retention_exclusion_from_existing_mask(
+    relative_path: Path, config: PreprocessingConfig,
+) -> dict[str, Any] | None:
+    """Classify an existing resampled mask without rerunning N4 or HD-BET.
+
+    A failed retention check is an explicit model-ready exclusion, not a change to
+    temporal eligibility. Returning ``None`` means normal post-processing is
+    still needed.
+    """
+    paths = _scan_paths(relative_path, config)
+    mask_path = paths["resampled_brain_mask_file"]
+    if not mask_path.is_file():
+        return None
+    try:
+        mask_image = sitk.ReadImage(str(mask_path), sitk.sitkUInt8)
+        if mask_image.GetDimension() != 3:
+            return None
+        mask_volume = sitk.GetArrayFromImage(mask_image).transpose(2, 1, 0).astype(bool)
+        crop_center = compute_mask_bounding_box_center(mask_volume)
+        cropped_mask = foreground_centered_crop_and_pad(mask_volume, crop_center, config.output_shape).astype(bool)
+        retention = inspect_mask_retention(
+            mask_volume, cropped_mask, boundary_warning_margin=config.boundary_margin_voxels,
+        )
+    except Exception:
+        return None
+    if retention["mask_retention_qc_status"] != "FAIL":
+        return None
+    return {
+        **_scan_record(relative_path, config),
+        "status": "failed",
+        "preprocessing_outcome": "EXCLUDED_QC",
+        "exclusion_reason": "brain_mask_not_fully_retainable_in_128_crop",
+        "failure_reason": "brain_mask_not_fully_retainable_in_128_crop",
+        "hdbet_status": "reused_existing",
+        "mask_retention": retention,
+        "qc": {
+            "qc_status": "FAIL",
+            "qc_reasons": ["mask_foreground_clipped"],
+            "mask_retention": retention,
+        },
+        "crop_center_from_resampled_mask_bbox_xyz": [float(value) for value in crop_center],
+    }
 
 
 def _batch_stage_name(relative_path: Path) -> str:
@@ -498,6 +613,7 @@ def prepare_hdbet_batch(
         paths["brain_file"].parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(staged_brain, paths["brain_file"])
         shutil.copy2(staged_mask, paths["brain_mask_file"])
+        _validate_hdbet_intermediates(paths["brain_file"], paths["brain_mask_file"])
         details["hdbet_status"] = "batched_recomputed"
         details["batch_directory"] = str(batch_dir)
     return mapping
@@ -539,6 +655,18 @@ def _postprocess_hdbet_outputs(
         )
         qc = inspect_volume(volume, spacing=config.target_spacing, config=config, mask_retention=mask_retention)
         if qc["qc_status"] == "FAIL":
+            if mask_retention["mask_retention_qc_status"] == "FAIL":
+                return {
+                    **record,
+                    "status": "failed",
+                    "preprocessing_outcome": "EXCLUDED_QC",
+                    "exclusion_reason": "brain_mask_not_fully_retainable_in_128_crop",
+                    "failure_reason": "brain_mask_not_fully_retainable_in_128_crop",
+                    "hdbet_status": hdbet_status,
+                    "qc": qc,
+                    "mask_retention": mask_retention,
+                    "crop_center_from_resampled_mask_bbox_xyz": [float(value) for value in crop_center],
+                }
             raise RuntimeError(f"Output QC failed: {', '.join(qc['qc_reasons'])}")
         paths["output_file"].parent.mkdir(parents=True, exist_ok=True)
         nib.save(nib.Nifti1Image(volume.astype(np.float32), np.diag([*config.target_spacing, 1.0])), str(paths["output_file"]))
@@ -553,11 +681,14 @@ def _postprocess_hdbet_outputs(
                 "qc_status": qc["qc_status"], "qc_reasons": qc["qc_reasons"],
             }, indent=2) + "\n", encoding="utf-8",
         )
-        return {**record, "status": "success", "qc": qc, "hdbet_status": hdbet_status,
+        return {**record, "status": "success", "preprocessing_outcome": "SUCCESS", "qc": qc, "hdbet_status": hdbet_status,
                 "crop_center_from_resampled_mask_bbox_xyz": [float(value) for value in crop_center],
                 "mask_retention": mask_retention}
     except Exception as error:
-        return {**record, "status": "failed", "hdbet_status": hdbet_status, "failure_reason": str(error)}
+        return {
+            **record, "status": "failed", "preprocessing_outcome": "FAILED_TECHNICAL",
+            "hdbet_status": hdbet_status, "failure_reason": str(error),
+        }
 
 
 def process_scan(relative_path: Path, config: PreprocessingConfig, *, force: bool = False) -> dict[str, Any]:
@@ -570,29 +701,49 @@ def process_scan(relative_path: Path, config: PreprocessingConfig, *, force: boo
         return {**record, "status": "failed", "failure_reason": "missing_manifest_selected_raw_mri"}
     try:
         if paths["output_file"].exists() and not force:
-            return {**record, "status": "skipped", "reason": _existing_output_status(
-                paths["output_file"], paths["metadata_file"], config,
-            )}
+            existing = _existing_output_status(paths["output_file"], paths["metadata_file"], config)
+            return {
+                **record, "status": "skipped", "preprocessing_outcome": "REUSED",
+                "reason": existing["reason"], "qc": existing["qc"], "mask_retention": existing["mask_retention"],
+            }
+        if not force and paths["brain_file"].is_file() and paths["brain_mask_file"].is_file():
+            _validate_hdbet_intermediates(paths["brain_file"], paths["brain_mask_file"])
+            exclusion = _retention_exclusion_from_existing_mask(relative_path, config)
+            if exclusion is not None:
+                return exclusion
+            return _postprocess_hdbet_outputs(relative_path, config, hdbet_status="reused_existing")
         canonical = _prepare_canonical(relative_path, config, force=force)
         _, mask_path = run_hdbet(canonical, paths["brain_file"], device=config.hdbet_device, disable_tta=config.disable_hdbet_tta)
         if mask_path != paths["brain_mask_file"]:
             raise RuntimeError("Unexpected HD-BET mask path.")
         return _postprocess_hdbet_outputs(relative_path, config, hdbet_status="single_scan_recomputed")
     except Exception as error:
-        return {**record, "status": "failed", "failure_reason": str(error)}
+        return {**record, "status": "failed", "preprocessing_outcome": "FAILED_TECHNICAL", "failure_reason": str(error)}
 
 
-def load_eligible_manifest_records(manifest_path: Path) -> list[Path]:
-    """Return only safe, eligible relative MRI paths from the Phase 1A manifest."""
+def load_eligible_manifest_dataframe(manifest_path: Path) -> pd.DataFrame:
+    """Return safe, eligible manifest rows while retaining CDR-derived targets."""
     manifest = pd.read_csv(manifest_path)
     missing = MANIFEST_REQUIRED_COLUMNS.difference(manifest.columns)
     if missing:
         raise ValueError(f"Manifest is missing required columns: {', '.join(sorted(missing))}")
     eligible = manifest["eligible_for_training"].astype("string").str.lower().isin({"true", "1"})
-    selected = manifest.loc[eligible, "relative_path"].dropna().astype(str).tolist()
-    if not selected:
+    selected = manifest.loc[eligible].copy()
+    selected = selected.loc[selected["relative_path"].notna()].copy()
+    if selected.empty:
         raise ValueError("Manifest contains zero eligible_for_training records.")
-    return sorted(Path(path) for path in selected)
+    paths = selected["relative_path"].astype(str).map(Path)
+    if any(path.is_absolute() or ".." in path.parts for path in paths):
+        raise ValueError("Manifest contains an unsafe eligible relative_path.")
+    if paths.duplicated().any():
+        raise ValueError("Manifest contains duplicate eligible relative_path values.")
+    selected["_relative_path"] = paths
+    return selected.sort_values("relative_path", kind="stable").reset_index(drop=True)
+
+
+def load_eligible_manifest_records(manifest_path: Path) -> list[Path]:
+    """Return only safe, eligible relative MRI paths from the Phase 1A manifest."""
+    return list(load_eligible_manifest_dataframe(manifest_path)["_relative_path"])
 
 
 def _aggregate_qc(scan_records: list[dict[str, Any]]) -> dict[str, Any]:
@@ -635,40 +786,82 @@ def process_dataset(
         "effective_configuration": config.as_report_dict(), "manifest_path": str(config.manifest_path), "scans": [],
     }
     try:
-        eligible_paths = load_eligible_manifest_records(config.manifest_path)
+        manifest = pd.read_csv(config.manifest_path)
+        eligible_manifest = load_eligible_manifest_dataframe(config.manifest_path)
     except Exception as error:
         report.update(status="failed", failure_reason=str(error), summary={"manifest_eligible_scans": 0})
         write_run_report(report_path, report)
         return report
-    selected_paths = eligible_paths[:limit] if limit is not None else eligible_paths
-    report["manifest_eligible_scans"] = len(eligible_paths)
+    selected_manifest = eligible_manifest.iloc[:limit] if limit is not None else eligible_manifest
+    selected_paths = list(selected_manifest["_relative_path"])
+    manifest_rows = {path: row for path, (_, row) in zip(selected_paths, selected_manifest.iterrows())}
+    temporal_eligible = len(eligible_manifest)
+    report["manifest_eligible_scans"] = temporal_eligible
     report["attempted_scans"] = len(selected_paths)
     postprocess_pending: list[Path] = []
     hdbet_pending: list[Path] = []
+
+    def append_record(record: dict[str, Any], relative_path: Path) -> None:
+        record.setdefault("preprocessing_outcome", {
+            "success": "SUCCESS", "skipped": "REUSED", "failed": "FAILED_TECHNICAL",
+        }.get(record.get("status"), "FAILED_TECHNICAL"))
+        report["scans"].append(_attach_manifest_fields(record, manifest_rows.get(relative_path)))
+
     for relative_path in selected_paths:
         source_path = config.raw_mri_dir / relative_path
         paths = _scan_paths(relative_path, config)
         if not source_path.is_file():
-            report["scans"].append(process_scan(relative_path, config, force=force))
+            append_record(process_scan(relative_path, config, force=force), relative_path)
         elif paths["output_file"].exists() and not force:
-            # Reuse matching final outputs without requiring HD-BET to be installed.
-            report["scans"].append(process_scan(relative_path, config, force=force))
+            try:
+                existing = _existing_output_status(paths["output_file"], paths["metadata_file"], config)
+            except RuntimeError:
+                # A corrupt or stale final is never silently reused. Fall through to
+                # the latest validated intermediate, or recompute HD-BET if needed.
+                if paths["brain_file"].is_file() and paths["brain_mask_file"].is_file():
+                    try:
+                        _validate_hdbet_intermediates(paths["brain_file"], paths["brain_mask_file"])
+                    except RuntimeError:
+                        hdbet_pending.append(relative_path)
+                    else:
+                        exclusion = _retention_exclusion_from_existing_mask(relative_path, config)
+                        if exclusion is not None:
+                            append_record(exclusion, relative_path)
+                        else:
+                            postprocess_pending.append(relative_path)
+                else:
+                    hdbet_pending.append(relative_path)
+            else:
+                append_record({
+                    **_scan_record(relative_path, config), "status": "skipped", "preprocessing_outcome": "REUSED",
+                    "reason": existing["reason"], "qc": existing["qc"], "mask_retention": existing["mask_retention"],
+                }, relative_path)
         elif not force and paths["brain_file"].is_file() and paths["brain_mask_file"].is_file():
-            postprocess_pending.append(relative_path)
+            try:
+                _validate_hdbet_intermediates(paths["brain_file"], paths["brain_mask_file"])
+            except RuntimeError:
+                hdbet_pending.append(relative_path)
+            else:
+                exclusion = _retention_exclusion_from_existing_mask(relative_path, config)
+                if exclusion is not None:
+                    append_record(exclusion, relative_path)
+                else:
+                    postprocess_pending.append(relative_path)
         else:
             hdbet_pending.append(relative_path)
     for relative_path in postprocess_pending:
-        report["scans"].append(_postprocess_hdbet_outputs(
-            relative_path, config, hdbet_status="reused_existing",
-        ))
+        append_record(_postprocess_hdbet_outputs(
+            relative_path, config, hdbet_status="reused_existing"), relative_path)
     report["hdbet_batches"] = []
     if hdbet_pending:
         try:
             require_hdbet()
         except Exception as error:
             report["preflight_failure"] = str(error)
-            report["scans"].extend({"relative_path": path.as_posix(), "status": "failed",
-                                    "failure_reason": "hdbet_dependency_unavailable"} for path in hdbet_pending)
+            for path in hdbet_pending:
+                append_record({"relative_path": path.as_posix(), "status": "failed",
+                               "preprocessing_outcome": "FAILED_TECHNICAL",
+                               "failure_reason": "hdbet_dependency_unavailable"}, path)
         else:
             batch_size = config.hdbet_batch_size
             if batch_size < 1:
@@ -678,8 +871,10 @@ def process_dataset(
                 try:
                     mapping = prepare_hdbet_batch(batch_paths, config, batch_index=batch_index, force=force)
                 except Exception as error:
-                    report["scans"].extend({"relative_path": path.as_posix(), "status": "failed",
-                                            "failure_reason": f"hdbet_batch_failed: {error}"} for path in batch_paths)
+                    for path in batch_paths:
+                        append_record({"relative_path": path.as_posix(), "status": "failed",
+                                       "preprocessing_outcome": "FAILED_TECHNICAL",
+                                       "failure_reason": f"hdbet_batch_failed: {error}"}, path)
                     report["hdbet_batches"].append({
                         "batch_index": batch_index, "scan_count": len(batch_paths), "status": "failed",
                         "failure_reason": str(error),
@@ -689,28 +884,66 @@ def process_dataset(
                     "batch_index": batch_index, "scan_count": len(batch_paths), "status": "success",
                     "batch_directory": next(iter(mapping.values()))["batch_directory"],
                 })
-                report["scans"].extend(_postprocess_hdbet_outputs(
-                    path, config, hdbet_status=mapping[path]["hdbet_status"],
-                ) for path in batch_paths)
-    successful = sum(record["status"] == "success" for record in report["scans"])
-    skipped = sum(record["status"] == "skipped" for record in report["scans"])
-    failed = sum(record["status"] == "failed" for record in report["scans"])
-    if failed:
+                for path in batch_paths:
+                    append_record(_postprocess_hdbet_outputs(
+                        path, config, hdbet_status=mapping[path]["hdbet_status"],
+                    ), path)
+    outcomes = pd.Series([record["preprocessing_outcome"] for record in report["scans"]], dtype="string")
+    model_ready_records = [record for record in report["scans"] if record["preprocessing_outcome"] in {"SUCCESS", "REUSED"}]
+    excluded_records = [record for record in report["scans"] if record["preprocessing_outcome"] == "EXCLUDED_QC"]
+    technical_records = [record for record in report["scans"] if record["preprocessing_outcome"] == "FAILED_TECHNICAL"]
+    qc_pass = sum(record.get("qc", {}).get("qc_status") == "PASS" for record in model_ready_records)
+    qc_warning = sum(record.get("qc", {}).get("qc_status") == "WARNING" for record in model_ready_records)
+    successful = sum(record["preprocessing_outcome"] == "SUCCESS" for record in report["scans"])
+    skipped = sum(record["preprocessing_outcome"] == "REUSED" for record in report["scans"])
+    if technical_records:
         status = "completed_with_failures" if successful or skipped else "failed"
-    elif any(record["qc"]["qc_status"] == "WARNING" for record in report["scans"] if record["status"] == "success"):
+    elif excluded_records:
+        status = "completed_with_qc_exclusions"
+    elif qc_warning:
         status = "completed_with_warnings"
     else:
         status = "completed"
+    target_values = (
+        eligible_manifest["target_class"]
+        if "target_class" in eligible_manifest.columns
+        else pd.Series([None] * len(eligible_manifest))
+    )
+    temporal_class_counts = {
+        str(target): int((target_values == target).sum())
+        for target in (0, 1, 2)
+    }
+    model_ready_class_counts = {
+        str(target): sum(record.get("target_class") == target for record in model_ready_records)
+        for target in (0, 1, 2)
+    }
     report["status"] = status
     report["summary"] = {
-        "manifest_eligible_scans": len(eligible_paths), "scans_attempted": len(selected_paths),
-        "successfully_processed": successful, "skipped": skipped, "preprocessing_failures": failed,
+        "total_discovered": int(len(manifest)),
+        "temporal_eligible": temporal_eligible,
+        "temporal_excluded": int(len(manifest) - temporal_eligible),
+        "preprocessing_accounted_for": len(report["scans"]),
+        "model_ready": len(model_ready_records),
+        "preprocessing_excluded_qc": len(excluded_records),
+        "technical_failures": len(technical_records),
+        "qc_pass": qc_pass,
+        "qc_warning": qc_warning,
+        "qc_fail_written_output": 0,
+        "qc_excluded_before_output": len(excluded_records),
+        "temporal_eligible_class_counts": temporal_class_counts,
+        "model_ready_class_counts": model_ready_class_counts,
+        "successfully_processed": successful,
+        "reused": skipped,
+        "preprocessing_failures": len(excluded_records) + len(technical_records),
         "missing_source_files": sum(record.get("failure_reason") == "missing_manifest_selected_raw_mri" for record in report["scans"]),
-        **_aggregate_qc(report["scans"]),
+        "outcome_counts": {str(key): int(value) for key, value in outcomes.value_counts().items()},
     }
+    report["exclusions"] = excluded_records
+    report["technical_failures"] = technical_records
     write_run_report(report_path, report)
     write_run_report(config.output_dir / "qc_report.json", {
         "pipeline_version": PIPELINE_VERSION, "configuration_fingerprint": config.fingerprint(),
-        "status": status, **report["summary"],
+        "status": status, "exclusions": excluded_records, "technical_failures": technical_records,
+        **report["summary"],
     })
     return report
