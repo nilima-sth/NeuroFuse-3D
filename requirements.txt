@@ -1,0 +1,10 @@
+numpy
+nibabel
+SimpleITK
+torch
+monai
+tqdm
+PyYAML
+pandas
+pytest
+hd-bet
