@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320" role="img" aria-labelledby="title desc">
+  <title id="title">Portrait of Dr Sharma</title>
+  <desc id="desc">Illustrated headshot of Dr Sharma.</desc>
+  <rect width="320" height="320" fill="#eef3ed"/>
+  <circle cx="160" cy="120" r="78" fill="#355c4d"/>
+  <circle cx="160" cy="122" r="62" fill="#f1c8a7"/>
+  <path d="M98 115c8-47 46-74 88-68 19 3 36 12 50 26-5 3-9 6-14 11-7-11-22-20-39-23-27-4-54 8-71 31-5 7-10 15-14 23z" fill="#1f342c"/>
+  <path d="M120 155c10 17 28 28 40 28s30-11 40-28" fill="none" stroke="#c07d5b" stroke-linecap="round" stroke-width="7"/>
+  <circle cx="136" cy="122" r="6" fill="#2f2a2a"/>
+  <circle cx="184" cy="122" r="6" fill="#2f2a2a"/>
+  <path d="M150 141c4 4 16 4 20 0" fill="none" stroke="#a96a4d" stroke-linecap="round" stroke-width="5"/>
+  <path d="M76 308c12-63 58-101 84-101 30 0 73 39 84 101z" fill="#ffffff"/>
+  <path d="M126 213l34 31 34-31 16 95H110z" fill="#6d9f85"/>
+  <path d="M141 208h38l-19 24z" fill="#d7efe3"/>
+</svg>

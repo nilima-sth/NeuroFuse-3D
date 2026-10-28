@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320" role="img" aria-labelledby="title desc">
+  <title id="title">Portrait of Dr Lopez</title>
+  <desc id="desc">Illustrated headshot of Dr Lopez.</desc>
+  <rect width="320" height="320" fill="#eef2f7"/>
+  <circle cx="160" cy="116" r="80" fill="#31455d"/>
+  <circle cx="160" cy="124" r="63" fill="#efc6a8"/>
+  <path d="M90 111c11-38 44-60 78-60 30 0 58 18 70 48-10-3-21-4-31-3-10-10-25-17-43-17-28 0-53 14-74 32z" fill="#1f2e40"/>
+  <circle cx="136" cy="124" r="6" fill="#2e2c2b"/>
+  <circle cx="184" cy="124" r="6" fill="#2e2c2b"/>
+  <path d="M122 157c11 18 28 28 38 28s27-10 38-28" fill="none" stroke="#c18262" stroke-linecap="round" stroke-width="7"/>
+  <path d="M147 142c5 5 22 5 26 0" fill="none" stroke="#ab7257" stroke-linecap="round" stroke-width="5"/>
+  <path d="M76 308c10-61 50-102 84-102 33 0 73 39 84 102z" fill="#ffffff"/>
+  <path d="M112 309l24-94 24 20 24-20 24 94z" fill="#5c88a6"/>
+  <path d="M145 208h30l-15 22z" fill="#d9ebf5"/>
+</svg>

@@ -1,0 +1,436 @@
+{% load static %}<!--
+  NeuroFuse-3D sign in / create account.
+  Standalone page - deliberately does not extend base.html, since the design is
+  a full-bleed split screen with no navbar or sidebar.
+-->
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NeuroFuse-3D · Sign In</title>
+  <!-- Fonts and icons are vendored, not loaded from a CDN: the sign-in page
+       must render correctly offline and must not make third-party requests. -->
+  <link rel="stylesheet" href="{% static 'core/vendor/inter/inter.css' %}">
+  <link rel="stylesheet" href="{% static 'core/vendor/fontawesome/css/all.min.css' %}">
+  <style>
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: 'Inter', system-ui, sans-serif;
+      background: #F9FAFB;
+      color: #1F2937;
+      font-size: 13px;
+    }
+
+    a {
+      color: #714B67;
+    }
+
+    a:hover {
+      color: #5a3a52;
+    }
+
+    input {
+      font-family: inherit;
+    }
+
+    input:focus {
+      border-color: #714B67 !important;
+      background: #fff !important;
+    }
+
+    .nf-shell {
+      display: flex;
+      min-height: 100vh;
+    }
+
+    .nf-brand {
+      width: 46%;
+      flex-shrink: 0;
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 44px 48px;
+      background: linear-gradient(155deg, #714B67 0%, #4a2e42 55%, #2d1a29 100%);
+    }
+
+    .nf-ring {
+      position: absolute;
+      border-radius: 50%;
+    }
+
+    .nf-panel {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 40px;
+      background: #fff;
+    }
+
+    .nf-tab {
+      padding: 9px 16px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      margin-bottom: -2px;
+      user-select: none;
+      background: none;
+      border: none;
+      border-bottom: 2px solid transparent;
+      color: #9CA3AF;
+      font-family: inherit;
+    }
+
+    .nf-tab[aria-selected="true"] {
+      border-bottom-color: #714B67;
+      color: #714B67;
+    }
+
+    .nf-role {
+      border: 2px solid #E5E7EB;
+      border-radius: 9px;
+      padding: 16px 14px;
+      background: #fff;
+      cursor: pointer;
+      text-align: center;
+      color: #9CA3AF;
+      transition: all .15s;
+      font-family: inherit;
+    }
+
+    .nf-role-icon {
+      width: 44px;
+      height: 44px;
+      border-radius: 10px;
+      background: #F3F4F6;
+      color: #9CA3AF;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin: 0 auto;
+      transition: all .15s;
+    }
+
+    .nf-role[data-role="doctor"][aria-pressed="true"] {
+      border-color: #714B67;
+      background: #f3eef1;
+      color: #714B67;
+    }
+
+    .nf-role[data-role="doctor"][aria-pressed="true"] .nf-role-icon {
+      background: #714B67;
+      color: #fff;
+    }
+
+    .nf-role[data-role="patient"][aria-pressed="true"] {
+      border-color: #1D9E75;
+      background: #e8f7f2;
+      color: #1D9E75;
+    }
+
+    .nf-role[data-role="patient"][aria-pressed="true"] .nf-role-icon {
+      background: #1D9E75;
+      color: #fff;
+    }
+
+    .nf-label {
+      display: block;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: #374151;
+      margin-bottom: 6px;
+    }
+
+    .nf-field {
+      position: relative;
+    }
+
+    .nf-field>i {
+      position: absolute;
+      left: 11px;
+      top: 50%;
+      transform: translateY(-50%);
+      color: #9CA3AF;
+      font-size: 12px;
+      pointer-events: none;
+    }
+
+    .nf-field input {
+      width: 100%;
+      padding: 10px 12px 10px 34px;
+      border: 1px solid #E5E7EB;
+      border-radius: 6px;
+      font-size: 13px;
+      color: #1F2937;
+      background: #F9FAFB;
+      outline: none;
+    }
+
+    .nf-submit {
+      width: 100%;
+      background: #714B67;
+      color: #fff;
+      border: none;
+      padding: 11px;
+      border-radius: 7px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      font-family: inherit;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    .nf-submit:hover {
+      background: #5a3a52;
+    }
+
+    .nf-errors {
+      background: #fef2f2;
+      border: 1px solid #fca5a5;
+      color: #b91c1c;
+      border-radius: 6px;
+      padding: 9px 12px;
+      font-size: 11.5px;
+      margin-bottom: 14px;
+    }
+
+    .nf-errors ul {
+      margin: 0;
+      padding-left: 16px;
+    }
+
+    .nf-hint {
+      padding: 9px 12px;
+      border-radius: 6px;
+      font-size: 11.5px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* The design is fixed-width by nature; stack it rather than let it clip. */
+    @media (max-width: 900px) {
+      .nf-shell {
+        flex-direction: column;
+      }
+
+      .nf-brand {
+        width: 100%;
+        padding: 32px 28px;
+      }
+
+      .nf-brand .nf-features,
+      .nf-brand .nf-foot {
+        display: none;
+      }
+
+      .nf-panel {
+        padding: 28px 20px;
+      }
+    }
+
+    /* Keep the established plum composition; refine only the form rhythm. */
+    .nf-field input { height:46px; padding-top:0 !important; padding-bottom:0 !important; border-radius:10px !important; background:#fffdfd !important; box-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 1px 2px rgba(63,41,58,.04); }
+    .nf-submit { min-height:46px; padding:0 14px; border-radius:10px; box-shadow:inset 0 1px 0 rgba(255,255,255,.2),0 3px 8px rgba(90,58,82,.2); }
+    .nf-hint { background:#f7f2f8; border:1px solid #e9ddea; color:#5a3a52; line-height:1.45; }
+    #id_password1_helptext { line-height:1.45; } #id_password1_helptext ul { padding-left:16px; }
+  </style>
+</head>
+
+<body>
+  <div class="nf-shell">
+
+    <!-- LEFT - branding -->
+    <div class="nf-brand">
+      <div class="nf-ring"
+        style="top:-80px; right:-80px; width:320px; height:320px; border:1px solid rgba(255,255,255,.06);"></div>
+      <div class="nf-ring"
+        style="top:-40px; right:-40px; width:200px; height:200px; border:1px solid rgba(255,255,255,.08);"></div>
+      <div class="nf-ring"
+        style="bottom:-100px; left:-60px; width:280px; height:280px; border:1px solid rgba(255,255,255,.05);"></div>
+
+      <div style="display:flex; align-items:center; gap:10px; position:relative;">
+        <div
+          style="width:38px; height:38px; border-radius:9px; background:rgba(255,255,255,.15); display:flex; align-items:center; justify-content:center; font-size:18px; color:#fff; flex-shrink:0;">
+          <i class="fas fa-brain"></i>
+        </div>
+        <span style="font-size:18px; font-weight:700; color:#fff; letter-spacing:.2px;">NeuroFuse-3D</span>
+      </div>
+
+      <div style="position:relative;">
+        <div
+          style="font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:1.2px; color:rgba(255,255,255,.5); margin-bottom:14px;">
+          Cognitive assessment workspace</div>
+        <h1 style="font-size:32px; font-weight:700; color:#fff; line-height:1.25; margin-bottom:18px;">Early
+          detection,<br>better care.</h1>
+        <p style="font-size:13.5px; color:rgba(255,255,255,.65); line-height:1.75; max-width:340px;">A calm place for your care team to bring together conversations, voice samples, and MRI information.</p>
+
+        <div class="nf-features" style="display:flex; flex-direction:column; gap:10px; margin-top:32px;">
+          {% for feat in brand_features %}
+          <div style="display:flex; align-items:center; gap:10px; font-size:12.5px; color:rgba(255,255,255,.8);">
+            <div
+              style="width:28px; height:28px; border-radius:6px; background:rgba(255,255,255,.12); display:flex; align-items:center; justify-content:center; flex-shrink:0;">
+              <i class="fas {{ feat.icon }}" style="font-size:11px; color:#e8c0dc;"></i>
+            </div>
+            <span>{{ feat.label }}</span>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+
+      <div class="nf-foot" style="font-size:11px; color:rgba(255,255,255,.3); position:relative;">Research support only &middot; your care team reviews every result</div>
+    </div>
+
+    <!-- RIGHT - forms -->
+    <div class="nf-panel">
+      <div style="width:100%; max-width:400px;">
+
+        <div style="display:flex; border-bottom:2px solid #E5E7EB; margin-bottom:24px;" role="tablist">
+          <button type="button" class="nf-tab" data-tab="signin" role="tab"
+            aria-selected="{% if active_tab == 'signin' %}true{% else %}false{% endif %}">Sign in</button>
+          <button type="button" class="nf-tab" data-tab="create" role="tab"
+            aria-selected="{% if active_tab == 'create' %}true{% else %}false{% endif %}">Create account</button>
+        </div>
+
+        {% if messages %}
+        {% for message in messages %}
+        <div class="nf-errors" style="background:#f0fdf4; border-color:#86efac; color:#15803d;">{{ message }}</div>
+        {% endfor %}
+        {% endif %}
+
+        <!-- ── SIGN IN ── -->
+        <div data-pane="signin" {% if active_tab != 'signin' %}hidden{% endif %}>
+          <div style="margin-bottom:20px;">
+            <h2 style="font-size:20px; font-weight:700; margin-bottom:4px;">Welcome back</h2>
+            <p style="font-size:13px; color:#6B7280;">Sign in to continue to NeuroFuse-3D.</p>
+          </div>
+
+          {% if form.non_field_errors %}
+          <div class="nf-errors">
+            <ul>{% for e in form.non_field_errors %}<li>{{ e }}</li>{% endfor %}</ul>
+          </div>
+          {% endif %}
+
+          <p class="nf-auth-note">Clinician access is set up by your clinic.</p>
+
+          <form method="post" action="{% url 'login' %}" novalidate>
+            {% csrf_token %}
+            {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
+
+            <div style="margin-bottom:14px;">
+              <label class="nf-label" for="{{ form.username.id_for_label }}">Email address</label>
+              <div class="nf-field"><i class="fas fa-envelope"></i>{{ form.username }}</div>
+              {% for e in form.username.errors %}<div style="color:#b91c1c; font-size:11px; margin-top:4px;">{{ e }}
+              </div>{% endfor %}
+            </div>
+
+            <div style="margin-bottom:12px;">
+              <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:6px;">
+                <label class="nf-label" style="margin-bottom:0;" for="{{ form.password.id_for_label }}">Password</label>
+                <a href="{% url 'password_reset' %}" style="font-size:11.5px; text-decoration:none;">Forgot password?</a>
+              </div>
+              <div class="nf-field"><i class="fas fa-lock"></i>{{ form.password }}</div>
+              {% for e in form.password.errors %}<div style="color:#b91c1c; font-size:11px; margin-top:4px;">{{ e }}
+              </div>{% endfor %}
+            </div>
+
+            <div class="nf-hint" data-role-hint style="margin-bottom:18px;">
+              <i class="fas fa-stethoscope" data-hint-icon style="font-size:11px; flex-shrink:0;"></i>
+              <span data-hint-text></span>
+            </div>
+
+            <button type="submit" class="nf-submit" style="margin-bottom:16px;">
+              <span>Sign in</span><i class="fas fa-arrow-right" style="font-size:11px;"></i>
+            </button>
+          </form>
+
+          <p style="font-size:11.5px; color:#9CA3AF; text-align:center;">
+            New patient? <button type="button" class="nf-tab" data-tab="create"
+              style="padding:0; font-size:11.5px; color:#714B67; border:none;">Create an account</button>
+          </p>
+        </div>
+
+        <!-- ── CREATE ACCOUNT ── -->
+        <div data-pane="create" {% if active_tab != 'create' %}hidden{% endif %}>
+          <div style="margin-bottom:20px;">
+            <h2 style="font-size:20px; font-weight:700; margin-bottom:4px;">Create your account</h2>
+            <p style="font-size:13px; color:#6B7280;">Keep appointments, assessments and care information together.</p>
+          </div>
+
+          {% if signup_form.non_field_errors %}
+          <div class="nf-errors">
+            <ul>{% for e in signup_form.non_field_errors %}<li>{{ e }}</li>{% endfor %}</ul>
+          </div>
+          {% endif %}
+
+          <form method="post" action="{% url 'signup' %}" novalidate
+            style="display:flex; flex-direction:column; gap:12px;">
+            {% csrf_token %}
+
+            <div>
+              <label class="nf-label" for="{{ signup_form.full_name.id_for_label }}">Full name</label>
+              <div class="nf-field"><i class="fas fa-user"></i>{{ signup_form.full_name }}</div>
+              {% for e in signup_form.full_name.errors %}<div style="color:#b91c1c; font-size:11px; margin-top:4px;">{{
+                e }}</div>{% endfor %}
+            </div>
+
+            <div>
+              <label class="nf-label" for="{{ signup_form.email.id_for_label }}">Email address</label>
+              <div class="nf-field"><i class="fas fa-envelope"></i>{{ signup_form.email }}</div>
+              {% for e in signup_form.email.errors %}<div style="color:#b91c1c; font-size:11px; margin-top:4px;">{{ e }}
+              </div>{% endfor %}
+            </div>
+
+            <div>
+              <label class="nf-label" for="{{ signup_form.password1.id_for_label }}">Password</label>
+              <div class="nf-field"><i class="fas fa-lock"></i>{{ signup_form.password1 }}</div>
+              {% if signup_form.password1.help_text %}<div id="id_password1_helptext" style="font-size:10.5px; color:#9CA3AF; margin-top:4px;">{{ signup_form.password1.help_text|safe }}</div>{% endif %}
+              {% for e in signup_form.password1.errors %}<div style="color:#b91c1c; font-size:11px; margin-top:4px;">{{
+                e }}</div>{% endfor %}
+            </div>
+
+            <div>
+              <label class="nf-label" for="{{ signup_form.password2.id_for_label }}">Confirm password</label>
+              <div class="nf-field"><i class="fas fa-lock"></i>{{ signup_form.password2 }}</div>
+              {% if signup_form.password2.help_text %}<div id="id_password2_helptext" style="font-size:10.5px; color:#9CA3AF; margin-top:4px;">{{ signup_form.password2.help_text|safe }}</div>{% endif %}
+              {% for e in signup_form.password2.errors %}<div style="color:#b91c1c; font-size:11px; margin-top:4px;">{{
+                e }}</div>{% endfor %}
+            </div>
+
+            <div
+              style="background:#fef7e6; border:1px solid #fcd97a; border-radius:6px; padding:9px 12px; font-size:11.5px; color:#a16207; display:flex; align-items:center; gap:8px;">
+              <i class="fas fa-circle-info" style="font-size:11px; flex-shrink:0;"></i>
+              <span>Clinician accounts are created by your clinic.</span>
+            </div>
+
+            <button type="submit" class="nf-submit">Create account</button>
+          </form>
+
+          <p style="font-size:11.5px; color:#9CA3AF; text-align:center; margin-top:12px;">
+            Already have an account? <button type="button" class="nf-tab" data-tab="signin"
+              style="padding:0; font-size:11.5px; color:#714B67; border:none;">Sign in</button>
+          </p>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <script src="{% static 'core/js/auth_page.js' %}"></script>
+</body>
+
+</html>

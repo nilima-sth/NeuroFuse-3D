@@ -1,0 +1,616 @@
+{% extends "base_nf.html" %}
+{% load static %}
+{% load nf_humanize %}
+
+{% comment %}
+  Ported onto the NeuroFuse shell. The recorder JS in extra_scripts is
+  unchanged; every hook it binds to (data-voice-record-toggle / -stop /
+  -status / -preview / -success / -error, data-voice-live-transcript, and the
+  id_voice_sample and id_transcript fields) is preserved below.
+{% endcomment %}
+
+{% block title %}Voice Screening &middot; NeuroFuse-3D{% endblock %}
+{% block page_title %}Voice Screening{% endblock %}
+
+{% block content %}
+<div class="nf-assessment-layout">
+
+  <section class="nf-card">
+    <div class="nf-workspace-head"><div><p class="nf-eyebrow">Voice assessment</p><h1>Record a voice sample</h1><p>Ask the patient to describe the image naturally for about 30-45 seconds.</p></div><img src="{% static 'core/images/illustrations/voice.svg' %}" alt=""></div>
+
+    <form method="post" enctype="multipart/form-data" novalidate id="voice-form" data-clinical-url-template="{% url 'voice_patient_clinical_context' patient_id=999999 %}">
+      {% csrf_token %}
+
+      {% if voice_test_form.non_field_errors %}
+      <div class="nf-flash nf-flash--error">{{ voice_test_form.non_field_errors|join:" " }}</div>
+      {% endif %}
+
+      {% if voice_draft_available %}
+      <div class="nf-flash nf-flash--info">
+        Your previous recording{% if voice_draft_name %} ({{ voice_draft_name }}){% endif %} is retained for one hour.
+        Fix the fields below and submit again, or choose a new recording to replace it.
+      </div>
+      {% endif %}
+
+      {{ voice_test_form.patient_demo_voice }}
+
+      {% if voice_test_form.patient %}
+      <div class="nf-field">
+        <label class="nf-label" for="{{ voice_test_form.patient.id_for_label }}">{{ voice_test_form.patient.label }}</label>
+        {{ voice_test_form.patient }}
+        <p class="nf-meta" style="margin-top:4px;" id="voice-clinical-coverage">Select a patient to check stored clinical information</p>
+        {% for e in voice_test_form.patient.errors %}<p class="nf-err">{{ e }}</p>{% endfor %}
+      </div>
+      {% endif %}
+
+      <div id="voice-matched-sample" class="nf-matched-scan" hidden><i class="fas fa-circle-check" aria-hidden="true"></i><span id="voice-matched-sample-text"></span><button type="button" class="nf-btn nf-btn--ghost nf-btn--sm" id="voice-matched-sample-clear">Record or upload instead</button></div>
+
+      {% if voice_test_form.cohort_case %}
+      <div class="nf-field" id="voice-cohort-picker">
+        <label class="nf-label" for="{{ voice_test_form.cohort_case.id_for_label }}">Score an evaluation case</label>
+        {{ voice_test_form.cohort_case }}
+        <p class="nf-meta">
+          Scores a subject's stored feature row from the ADReSS evaluation cohort
+          against the trained model. This is the validated path &mdash; live audio
+          below is a pipeline demonstration only and does not produce a usable score.
+        </p>
+        {% for e in voice_test_form.cohort_case.errors %}<p class="nf-err">{{ e }}</p>{% endfor %}
+      </div>
+      {% endif %}
+
+      {% if voice_test_form.demo_voice_sample and voice_live_capture_enabled %}<div class="nf-field" id="voice-demo-picker"><label class="nf-label" for="{{ voice_test_form.demo_voice_sample.id_for_label }}">Use a supplied demo recording</label>{{ voice_test_form.demo_voice_sample }}</div>{% endif %}
+
+      <details class="nf-technical-details"><summary>Clinical inputs <span id="voice-inputs-hint">Only confirm missing values.</span></summary><div class="nf-field-row">
+        <div class="nf-field" data-clinical-field="age">
+          <label class="nf-label" for="{{ voice_test_form.age.id_for_label }}">{{ voice_test_form.age.label }}</label>
+          {{ voice_test_form.age }}
+          {% for e in voice_test_form.age.errors %}<p class="nf-err">{{ e }}</p>{% endfor %}
+        </div>
+        <div class="nf-field" data-clinical-field="gender">
+          <label class="nf-label" for="{{ voice_test_form.gender.id_for_label }}">{{ voice_test_form.gender.label }}</label>
+          {{ voice_test_form.gender }}
+          {% for e in voice_test_form.gender.errors %}<p class="nf-err">{{ e }}</p>{% endfor %}
+        </div>
+        <div class="nf-field" data-clinical-field="mmse">
+          <label class="nf-label" for="{{ voice_test_form.mmse.id_for_label }}">{{ voice_test_form.mmse.label }}</label>
+          {{ voice_test_form.mmse }}
+          {% for e in voice_test_form.mmse.errors %}<p class="nf-err">{{ e }}</p>{% endfor %}
+        </div>
+      </div></details>
+
+      {% if voice_live_capture_enabled %}
+      {# Live capture is disabled by default. features.py cannot reproduce the
+         scale of the published training feature set (its extractor was never
+         released), so any live sample is clamped to the probability floor and
+         the number shown is not predictive. The markup is retained behind
+         VOICE_LIVE_CAPTURE_ENABLED for pipeline work; the recorder JS below
+         early-returns on its own when these nodes are absent. #}
+      <div class="nf-prompt">
+        <span class="nf-label">Picture description prompt</span>
+        <p style="font-size:12.5px; color:var(--nf-muted);">
+          Describe what is happening in this image while recording.
+        </p>
+        <img src="{% static 'core/images/cookie_jar.jpg' %}"
+             alt="Line drawing of a kitchen scene to describe" class="nf-prompt-img">
+      </div>
+
+      <div class="nf-recorder">
+        <div class="nf-recorder-controls">
+          <button type="button" class="nf-btn" data-voice-record-toggle>
+            <i class="fas fa-microphone"></i>Start recording
+          </button>
+          <button type="button" class="nf-btn nf-btn--ghost" data-voice-record-stop disabled>
+            <i class="fas fa-stop"></i>Stop
+          </button>
+          <span class="nf-list-sub" data-voice-record-status>Microphone idle</span>
+        </div>
+
+        <p class="nf-meta" style="margin-top:0;">
+          We'll check the recording quality before analysis.
+        </p>
+
+        <audio class="hidden" controls data-voice-record-preview></audio>
+
+        <div class="nf-transcript">
+          <span class="nf-label">Transcript preview</span>
+          <p data-voice-live-transcript style="font-size:12.5px; min-height:2.5em;">
+            Start recording to see recognised words here.
+          </p>
+        </div>
+
+        <div class="nf-flash nf-flash--success hidden" data-voice-record-success>
+          Voice recording attached successfully.
+        </div>
+        <div class="nf-flash nf-flash--error hidden" data-voice-record-error></div>
+
+        <div class="nf-upload-field">
+          <label class="nf-label" for="{{ voice_test_form.voice_sample.id_for_label }}">Upload an existing recording</label>
+          {{ voice_test_form.voice_sample }}
+          <p class="nf-meta" style="margin-top:4px;">Use a WAV recording instead of recording with this device. Record a new sample or upload an existing recording. You only need one.</p>
+          <p class="nf-meta hidden" data-voice-file-status aria-live="polite"></p>
+        </div>
+        {% for e in voice_test_form.voice_sample.errors %}<p class="nf-err">{{ e }}</p>{% endfor %}
+      </div>
+
+      <div class="nf-field">
+        <label class="nf-label" for="{{ voice_test_form.transcript.id_for_label }}">{{ voice_test_form.transcript.label }}</label>
+        {{ voice_test_form.transcript }}
+        <p class="nf-meta" style="margin-top:4px;">
+          If automatic transcription isn't available right now, add the transcript to continue.
+        </p>
+      </div>
+
+      {% endif %}
+
+      <button type="submit" class="nf-btn"><i class="fas fa-play"></i>Run voice screening</button>
+    </form>
+  </section>
+
+  <div class="nf-assessment-side">
+    {% if voice_result %}
+    <section class="nf-card">
+      <p class="nf-eyebrow">Model evidence</p><h2 class="nf-card-title">Voice model output</h2>
+      <p class="nf-meta">This is a research output from one recording, not an Alzheimer's diagnosis. Review it with the patient record and clinical context.</p>
+      <p style="margin-bottom:8px;">
+        <span class="nf-badge nf-badge--{% if voice_result.label == "Alzheimer's Unlikely" %}none{% elif voice_result.label == "Alzheimer's Likely" %}severe{% else %}pending{% endif %}">
+          {{ voice_result.label }}
+        </span>
+      </p>
+      {% if voice_result.mode == "cohort" %}
+      <div class="nf-stat-row">
+        <div class="nf-stat">
+          <span class="nf-stat-value">{{ voice_result.probability|floatformat:1 }}%</span>
+          <span class="nf-stat-label">Probability</span>
+        </div>
+        <div class="nf-stat">
+          <span class="nf-stat-value">{{ voice_result.actual_label }}</span>
+          <span class="nf-stat-label">Cohort ground truth</span>
+        </div>
+        <div class="nf-stat">
+          <span class="nf-stat-value">{{ voice_result.split_accuracy|floatformat:2 }}%</span>
+          <span class="nf-stat-label">Held-out accuracy</span>
+        </div>
+      </div>
+      <p class="nf-meta">
+        Evaluation case {{ voice_result.case_id }} &middot; age {{ voice_result.age }},
+        {{ voice_result.sex }} &middot; transcribed by {{ voice_result.primary_provider }}.
+        The model was fitted on the training split only, so this row was unseen.
+        Ground truth is shown because this is a benchmark case, not a live patient
+        &mdash; the model did <strong>not</strong> receive it.
+      </p>
+      {% if voice_result.correct %}
+      <div class="nf-flash nf-flash--success" style="margin-top:10px;">Model agreed with the cohort label.</div>
+      {% else %}
+      <div class="nf-flash nf-flash--warning" style="margin-top:10px;">
+        Model disagreed with the cohort label. Expected at roughly one case in seven
+        at {{ voice_result.split_accuracy|floatformat:2 }}% accuracy.
+      </div>
+      {% endif %}
+      {% else %}
+      <div class="nf-stat-row">
+        <div class="nf-stat">
+          <span class="nf-stat-value">{{ voice_result.probability|floatformat:1 }}%</span>
+          <span class="nf-stat-label">Probability</span>
+        </div>
+        <div class="nf-stat">
+          <span class="nf-stat-value">{{ voice_result.feature_coverage|floatformat:0 }}%</span>
+          <span class="nf-stat-label">Feature coverage</span>
+        </div>
+        <div class="nf-stat">
+          <span class="nf-stat-value">{{ voice_result.transcript_word_count }}</span>
+          <span class="nf-stat-label">Transcript words</span>
+        </div>
+      </div>
+      <div class="nf-flash nf-flash--warning" style="margin-top:12px;">
+        <p class="nf-eyebrow" style="margin:0 0 4px;">Not a usable score</p>
+        This result came from live feature extraction. The feature extractor used to
+        build the training data was never published, so the features computed here do
+        not share its scale and the probability is clamped rather than predictive.
+        Use &ldquo;Score an evaluation case&rdquo; for a valid model result.
+      </div>
+      {% endif %}
+
+      {% if voice_result.label == "Inconclusive" %}
+      <div class="nf-flash nf-flash--warning" style="margin-top:12px;">
+        The model declined to decide on this sample. This is <strong>not</strong> a
+        negative result &mdash; record again, longer and in a quieter room.
+      </div>
+      {% endif %}
+
+      {% if voice_result.transcript_source %}
+      <p class="nf-meta">Transcript: {{ voice_result.transcript_source|humanize_transcript_source }}</p>
+      {% endif %}
+
+      {% if voice_result.warnings %}
+      <div class="nf-flash nf-flash--warning" style="margin-top:10px;">
+        <p class="nf-eyebrow" style="margin:0 0 4px;">Quality check</p>
+        <ul style="padding-left:16px;">
+          {% for warning in voice_result.warnings %}<li>{{ warning|humanize_voice_warning }}</li>{% endfor %}
+        </ul>
+      </div>
+      {% endif %}
+    </section>
+    {% endif %}
+
+    <section class="nf-card">
+      <h2 class="nf-card-title">Your screening history</h2>
+      {% if screening_history %}
+      <div class="nf-scroll-x">
+        <table class="nf-table">
+          <thead><tr><th>Date</th><th>Outcome</th><th>Probability</th></tr></thead>
+          <tbody>
+            {% for row in screening_history %}
+            <tr>
+              <td>{{ row.created_at|date:"M j, Y" }}</td>
+              <td><span class="nf-badge nf-badge--{% if row.outcome == 'unlikely' %}none{% elif row.outcome == 'likely' %}severe{% else %}pending{% endif %}">{{ row.get_outcome_display }}</span></td>
+              <td>{{ row.probability|floatformat:1 }}%</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <p class="nf-empty">
+        No saved screenings yet.{% if not user.is_authenticated %}
+        Sign in first &mdash; results from signed-out runs are shown once and not stored.{% endif %}
+      </p>
+      {% endif %}
+    </section>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}<script src="{% static 'core/js/voice_clinical_autofill.js' %}"></script>{% endblock %}
+
+{% block extra_scripts %}
+<script>
+    (function () {
+        const fileInput = document.getElementById("id_voice_sample");
+        const startButton = document.querySelector("[data-voice-record-toggle]");
+        const stopButton = document.querySelector("[data-voice-record-stop]");
+        const statusNode = document.querySelector("[data-voice-record-status]");
+        const previewNode = document.querySelector("[data-voice-record-preview]");
+        const successNode = document.querySelector("[data-voice-record-success]");
+        const errorNode = document.querySelector("[data-voice-record-error]");
+        const fileStatusNode = document.querySelector("[data-voice-file-status]");
+        const liveTranscriptNode = document.querySelector("[data-voice-live-transcript]");
+        const transcriptInput = document.getElementById("id_transcript");
+        const form = fileInput ? fileInput.form : null;
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition || null;
+
+        if (!fileInput || !startButton || !stopButton) {
+            return;
+        }
+
+        let mediaStream = null;
+        let audioContext = null;
+        let processor = null;
+        let source = null;
+        let recordedChunks = [];
+        let recording = false;
+        let sampleRate = 44100;
+        let recognition = null;
+        let recognitionAvailable = !!SpeechRecognition;
+        let finalTranscript = "";
+        let recordingStartTime = null;
+        let recordingTimer = null;
+        const minRequiredDuration = 29;
+
+        function setStatus(text) {
+            statusNode.textContent = text;
+        }
+
+        function showError(text) {
+            errorNode.textContent = text;
+            errorNode.classList.remove("hidden");
+        }
+
+        function clearError() {
+            errorNode.textContent = "";
+            errorNode.classList.add("hidden");
+        }
+
+        function setFileStatus(text) {
+            if (!fileStatusNode) {
+                return;
+            }
+            fileStatusNode.textContent = text;
+            fileStatusNode.classList.toggle("hidden", !text);
+        }
+
+        function attachRecordedFile(blob) {
+            if (!window.DataTransfer) {
+                throw new Error("This browser cannot attach a microphone recording to the form. Please upload a PCM WAV file instead.");
+            }
+
+            const wavFile = new File([blob], "voice_recording.wav", { type: "audio/wav" });
+            const transfer = new DataTransfer();
+            transfer.items.add(wavFile);
+            fileInput.files = transfer.files;
+
+            if (!fileInput.files || fileInput.files.length !== 1) {
+                throw new Error("The recording could not be attached to the form. Please upload the WAV file instead.");
+            }
+
+            setFileStatus(`Recorded file attached: ${fileInput.files[0].name}`);
+        }
+
+        function setLiveTranscript(text) {
+            if (!liveTranscriptNode) {
+                return;
+            }
+            liveTranscriptNode.textContent = text || "Start recording to see recognized words here.";
+        }
+
+        function startRecognition() {
+            if (!recognitionAvailable) {
+                setLiveTranscript("Live transcript is not supported in this browser.");
+                return;
+            }
+
+            finalTranscript = transcriptInput ? transcriptInput.value.trim() : "";
+            recognition = new SpeechRecognition();
+            recognition.lang = "en-US";
+            recognition.interimResults = true;
+            recognition.continuous = true;
+
+            recognition.onresult = (event) => {
+                let interim = "";
+                for (let i = event.resultIndex; i < event.results.length; i += 1) {
+                    const phrase = event.results[i][0].transcript || "";
+                    if (event.results[i].isFinal) {
+                        finalTranscript = `${finalTranscript} ${phrase}`.trim();
+                    } else {
+                        interim += phrase;
+                    }
+                }
+                const combined = `${finalTranscript} ${interim}`.trim();
+                if (transcriptInput) {
+                    transcriptInput.value = combined;
+                }
+                setLiveTranscript(combined);
+            };
+
+            recognition.onerror = () => {
+                setLiveTranscript(finalTranscript || "Live transcript unavailable for this recording.");
+            };
+
+            recognition.onend = () => {
+                if (recording) {
+                    try {
+                        recognition.start();
+                    } catch (error) {
+                        recognitionAvailable = false;
+                    }
+                }
+            };
+
+            try {
+                recognition.start();
+            } catch (error) {
+                recognitionAvailable = false;
+                setLiveTranscript("Live transcript could not start. You can still record audio.");
+            }
+        }
+
+        function stopRecognition() {
+            if (!recognition) {
+                return;
+            }
+            try {
+                recognition.onend = null;
+                recognition.stop();
+            } catch (error) {
+                // no-op
+            }
+            recognition = null;
+        }
+
+        function mergeBuffers(chunks) {
+            const length = chunks.reduce((sum, chunk) => sum + chunk.length, 0);
+            const result = new Float32Array(length);
+            let offset = 0;
+            chunks.forEach((chunk) => {
+                result.set(chunk, offset);
+                offset += chunk.length;
+            });
+            return result;
+        }
+
+        function writeString(view, offset, string) {
+            for (let index = 0; index < string.length; index += 1) {
+                view.setUint8(offset + index, string.charCodeAt(index));
+            }
+        }
+
+        function encodeWav(samples, rate) {
+            const buffer = new ArrayBuffer(44 + samples.length * 2);
+            const view = new DataView(buffer);
+
+            writeString(view, 0, "RIFF");
+            view.setUint32(4, 36 + samples.length * 2, true);
+            writeString(view, 8, "WAVE");
+            writeString(view, 12, "fmt ");
+            view.setUint32(16, 16, true);
+            view.setUint16(20, 1, true);
+            view.setUint16(22, 1, true);
+            view.setUint32(24, rate, true);
+            view.setUint32(28, rate * 2, true);
+            view.setUint16(32, 2, true);
+            view.setUint16(34, 16, true);
+            writeString(view, 36, "data");
+            view.setUint32(40, samples.length * 2, true);
+
+            let offset = 44;
+            for (let index = 0; index < samples.length; index += 1) {
+                const sample = Math.max(-1, Math.min(1, samples[index]));
+                view.setInt16(offset, sample < 0 ? sample * 0x8000 : sample * 0x7fff, true);
+                offset += 2;
+            }
+
+            return new Blob([view], { type: "audio/wav" });
+        }
+
+        function stopTracks() {
+            if (recordingTimer) {
+                clearInterval(recordingTimer);
+                recordingTimer = null;
+            }
+            if (processor) {
+                processor.disconnect();
+                processor.onaudioprocess = null;
+                processor = null;
+            }
+            if (source) {
+                source.disconnect();
+                source = null;
+            }
+            if (audioContext) {
+                audioContext.close();
+                audioContext = null;
+            }
+            if (mediaStream) {
+                mediaStream.getTracks().forEach((track) => track.stop());
+                mediaStream = null;
+            }
+        }
+
+        async function startRecording() {
+            clearError();
+            successNode.classList.add("hidden");
+            previewNode.classList.add("hidden");
+            previewNode.removeAttribute("src");
+
+            try {
+                mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                audioContext = new (window.AudioContext || window.webkitAudioContext)();
+                sampleRate = audioContext.sampleRate;
+                source = audioContext.createMediaStreamSource(mediaStream);
+                processor = audioContext.createScriptProcessor(4096, 1, 1);
+                recordedChunks = [];
+
+                processor.onaudioprocess = (event) => {
+                    if (!recording) {
+                        return;
+                    }
+                    const input = event.inputBuffer.getChannelData(0);
+                    recordedChunks.push(new Float32Array(input));
+                };
+
+                source.connect(processor);
+                processor.connect(audioContext.destination);
+
+                recording = true;
+                startButton.disabled = true;
+                stopButton.disabled = true;
+
+                recordingStartTime = Date.now();
+                setStatus(`Recording... (0s / ${minRequiredDuration}s)`);
+
+                recordingTimer = setInterval(() => {
+                    if (!recording) {
+                        clearInterval(recordingTimer);
+                        recordingTimer = null;
+                        return;
+                    }
+                    const elapsed = Math.floor((Date.now() - recordingStartTime) / 1000);
+                    if (elapsed < minRequiredDuration) {
+                        setStatus(`Recording... (${elapsed}s / ${minRequiredDuration}s)`);
+                        stopButton.disabled = true;
+                    } else {
+                        setStatus(`Recording... (${elapsed}s) - You can stop now`);
+                        stopButton.disabled = false;
+                    }
+                }, 500);
+
+                setLiveTranscript(transcriptInput && transcriptInput.value ? transcriptInput.value : "Listening...");
+                startRecognition();
+            } catch (error) {
+                stopTracks();
+                showError("Microphone access failed. Please allow microphone permission and try again.");
+                setStatus("Microphone unavailable");
+            }
+        }
+
+        function stopRecording() {
+            if (!recording) {
+                return;
+            }
+
+            recording = false;
+            startButton.disabled = false;
+            stopButton.disabled = true;
+            stopRecognition();
+            stopTracks();
+
+            if (!recordedChunks.length) {
+                showError("No audio was captured. Please record again.");
+                setStatus("No recording captured");
+                return;
+            }
+
+            const wavBlob = encodeWav(mergeBuffers(recordedChunks), sampleRate);
+            try {
+                attachRecordedFile(wavBlob);
+            } catch (error) {
+                showError(error.message);
+                setStatus("Recording not attached");
+                return;
+            }
+
+            previewNode.src = URL.createObjectURL(wavBlob);
+            previewNode.classList.remove("hidden");
+            successNode.classList.remove("hidden");
+            setStatus("Recording ready");
+            if (transcriptInput && transcriptInput.value.trim()) {
+                setLiveTranscript(transcriptInput.value.trim());
+            }
+        }
+
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            showError("This browser does not support microphone recording. Please use a modern browser like Chrome or Edge.");
+            startButton.disabled = true;
+            stopButton.disabled = true;
+            setStatus("Microphone unsupported");
+            return;
+        }
+
+        startButton.addEventListener("click", startRecording);
+        stopButton.addEventListener("click", stopRecording);
+        fileInput.addEventListener("change", () => {
+            const selectedFile = fileInput.files && fileInput.files[0];
+            if (selectedFile) {
+                clearError();
+                successNode.classList.add("hidden");
+                setFileStatus(`Uploaded file selected: ${selectedFile.name}`);
+                setStatus("Upload ready");
+            } else {
+                setFileStatus("");
+            }
+        });
+        if (form) {
+            form.addEventListener("submit", (event) => {
+                const patientDemoFlag = document.getElementById("id_patient_demo_voice");
+                const usingMatchedSample = patientDemoFlag && patientDemoFlag.value;
+                const usingDemoDropdown = document.getElementById("id_demo_voice_sample") && document.getElementById("id_demo_voice_sample").value;
+                const cohortSelect = document.getElementById("id_cohort_case");
+                const usingCohortCase = cohortSelect && cohortSelect.value;
+                if (usingMatchedSample || usingDemoDropdown || usingCohortCase) {
+                    // Cohort mode scores a stored feature row; no audio is involved,
+                    // so the "record something first" guard must not fire.
+                    return;
+                }
+                if (!fileInput.files || fileInput.files.length === 0) {
+                    event.preventDefault();
+                    showError("Record a voice sample or upload a WAV file before running the screening.");
+                    setStatus("Voice sample required");
+                    fileInput.focus();
+                }
+            });
+        }
+        if (!recognitionAvailable) {
+            setLiveTranscript("Live transcript is not supported in this browser.");
+        }
+    })();
+</script>
+{% endblock %}

@@ -1,0 +1,146 @@
+import csv
+import tempfile
+from pathlib import Path
+from unittest.mock import patch
+
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import TestCase, override_settings
+from django.urls import reverse
+from django.utils import timezone
+
+from .forms import MRICaseForm
+from .models import ClinicalFeatureSnapshot, InferenceJob, ModelRun, MRICase
+from .services.mri_clinical_csv import CLINICAL_FIELDS, lookup_scan_clinical
+from .test_factories import make_doctor, make_patient, make_user
+from .test_phase1 import nifti_upload
+
+
+class MRIUploadAutofillTests(TestCase):
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.directory.cleanup)
+        self.csv_path = Path(self.directory.name) / "clinical.csv"
+        override = override_settings(MRI_CLINICAL_CSV_PATH=self.csv_path,
+            MEDIA_ROOT=Path(self.directory.name) / "media", MRI_DEMO_ENABLED=True,
+            MRI_DEMO_FIXTURE_DIR=Path(self.directory.name))
+        override.enable()
+        self.addCleanup(override.disable)
+        self.doctor = make_doctor("autofill@example.com")
+        self.patient = make_patient(self.doctor, "Synthetic MRI patient")
+        self.client.force_login(self.doctor)
+        self.row = {"filename": "OAS30001_MR_d4467.nii.gz", "sex": "2", "MMSE": "30",
+            "apoe": "0", "daddem": "5", "momdem": "0", "tma": "NaN", "target_class": "2"}
+        self.write_rows([self.row])
+
+    def write_rows(self, rows):
+        with self.csv_path.open("w", newline="") as source:
+            writer = csv.DictWriter(source, fieldnames=["filename", *CLINICAL_FIELDS, "target_class"])
+            writer.writeheader()
+            writer.writerows(rows)
+
+    def form(self, **values):
+        return MRICaseForm(data={"patient": self.patient.pk, "scan_reference": "AUTO-001", **values},
+            files={"scan_file": nifti_upload()}, user=self.doctor)
+
+    def test_exact_session_match_encodings_and_no_target_leakage(self):
+        result = lookup_scan_clinical("OAS30001_MR_d4467.nii")
+        self.assertTrue(result["matched"])
+        self.assertEqual(set(result["fields"]), set(CLINICAL_FIELDS))
+        self.assertEqual(result["fields"]["sex"], "female")
+        self.assertEqual(result["fields"]["daddem"], "5")
+        self.assertEqual(result["fields"]["momdem"], "0")
+        self.assertIsNone(result["fields"]["apoe"])
+        self.assertIsNone(result["fields"]["tma"])
+
+    def test_no_subject_only_or_ambiguous_matching(self):
+        self.assertFalse(lookup_scan_clinical("OAS30001_MR_d9999.nii")["matched"])
+        self.write_rows([self.row, self.row])
+        self.assertFalse(lookup_scan_clinical(self.row["filename"])["matched"])
+
+    def test_endpoint_access_and_path_validation(self):
+        url = reverse("mri_scan_clinical_context")
+        response = self.client.get(url, {"filename": self.row["filename"]})
+        self.assertTrue(response.json()["matched"])
+        self.assertEqual(response["Cache-Control"], "no-store")
+        self.assertEqual(self.client.get(url, {"filename": "../scan.nii"}).status_code, 400)
+        self.client.logout()
+        self.assertEqual(self.client.get(url).status_code, 302)
+        self.client.force_login(make_user("autofill-patient@example.com"))
+        self.assertEqual(self.client.get(url).status_code, 403)
+
+    def test_missing_csv_allows_manual_entry(self):
+        with override_settings(MRI_CLINICAL_CSV_PATH=Path(self.directory.name) / "missing.csv"):
+            response = self.client.get(reverse("mri_scan_clinical_context"), {"filename": "scan.nii"})
+        self.assertEqual(response.status_code, 503)
+        self.assertTrue(self.form(MMSE="24").is_valid())
+
+    def test_date_not_required_and_upload_overrides_demo(self):
+        (Path(self.directory.name) / "fixture.nii.gz").touch()
+        form = self.form(patient_demo_fixture="on", demo_fixture="fixture.nii.gz")
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertNotIn("scan_date", form.fields)
+        self.assertFalse(form.cleaned_data["patient_demo_fixture"])
+        self.assertEqual(form.cleaned_data["demo_fixture"], "")
+        self.assertEqual(form.save(commit=False).scan_date, timezone.localdate())
+
+    def test_clinician_can_override_and_clear_values(self):
+        ClinicalFeatureSnapshot.objects.create(patient=self.patient, recorded_date=timezone.localdate(),
+            source="clinician", values={"MMSE": 30, "tma": 22, "sex": "female"})
+        form = self.form(MMSE="25", tma="", sex="unknown", daddem="5", momdem="0")
+        self.assertTrue(form.is_valid(), form.errors)
+        data = form.clinical_data()
+        self.assertEqual(data["MMSE"], 25)
+        self.assertNotIn("tma", data)
+        self.assertNotIn("sex", data)
+        self.assertEqual(data["daddem"], 5)
+        self.assertEqual(data["momdem"], 0)
+
+    @patch("core.views.enqueue_mri_prediction")
+    def test_http_upload_without_date_queues_real_file(self, enqueue):
+        response = self.client.post(reverse("screening_mri"), {
+            "patient": self.patient.pk, "scan_reference": "HTTP-001", "scan_file": nifti_upload(),
+            "patient_demo_fixture": "on", "MMSE": "25", "sex": "female"})
+        self.assertEqual(response.status_code, 302)
+        case = MRICase.objects.get(scan_reference="HTTP-001")
+        self.assertEqual(case.scan_date, timezone.localdate())
+        self.assertEqual(case.clinical_data, {"MMSE": 25.0, "sex": 2.0})
+        self.assertNotIn("/demo/", case.scan_file.name)
+        self.assertTrue(Path(case.scan_file.path).is_file())
+        enqueue.assert_called_once()
+
+    def test_synthetic_upload_creates_job_without_running_inference(self):
+        with patch("core.services.jobs.run_prediction_and_save") as predict:
+            response = self.client.post(reverse("screening_mri"), {
+                "patient": self.patient.pk,
+                "scan_reference": "SYNTHETIC-JOB-001",
+                "scan_file": nifti_upload(),
+            })
+        self.assertEqual(response.status_code, 302)
+        case = MRICase.objects.get(scan_reference="SYNTHETIC-JOB-001")
+        self.assertEqual(case.patient, self.patient)
+        self.assertTrue(Path(case.scan_file.path).is_file())
+        self.assertEqual(case.inference_job.status, InferenceJob.Status.QUEUED)
+        self.assertEqual(case.inference_job.attempts, 0)
+        self.assertEqual(case.model_run.status, ModelRun.Status.QUEUED)
+        predict.assert_not_called()
+
+    def test_invalid_synthetic_upload_never_creates_a_job(self):
+        for filename, data in [("invalid.nii", b"not a nifti"), ("invalid.nii.gz", b"not gzip")]:
+            with self.subTest(filename=filename):
+                response = self.client.post(reverse("screening_mri"), {
+                    "patient": self.patient.pk,
+                    "scan_reference": filename,
+                    "scan_file": SimpleUploadedFile(filename, data),
+                })
+                self.assertEqual(response.status_code, 200)
+                self.assertIn("scan_file", response.context["mri_form"].errors)
+                self.assertFalse(MRICase.objects.filter(scan_reference=filename).exists())
+        self.assertEqual(InferenceJob.objects.count(), 0)
+        self.assertEqual(ModelRun.objects.count(), 0)
+
+    def test_page_has_csv_lookup_and_no_date_input(self):
+        response = self.client.get(reverse("screening_mri"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'data-scan-clinical-url=')
+        self.assertContains(response, 'enctype="multipart/form-data"')
+        self.assertNotContains(response, 'name="scan_date"')

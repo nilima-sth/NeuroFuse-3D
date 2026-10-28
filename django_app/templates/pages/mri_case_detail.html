@@ -1,0 +1,133 @@
+{% extends "base_nf.html" %}
+
+{% block title %}{{ case.scan_reference }} · NeuroFuse-3D{% endblock %}
+{% block page_title %}{{ case.scan_reference }}{% endblock %}
+
+{% block page_actions %}
+<a href="{% url 'mri_analysis' %}" class="nf-btn nf-btn--ghost"><i class="fas fa-arrow-left"></i>All cases</a>
+{% endblock %}
+
+{% block content %}
+<div class="nf-review-header"><div><p class="nf-eyebrow">MRI evidence</p>{% if case.patient %}<p class="nf-meta">Patient: <strong>{{ case.patient.full_name }}</strong>{% if case.evaluation_case %} · Evaluation #{{ case.evaluation_case.id }}{% endif %}</p>{% endif %}<p class="nf-meta">This page presents model evidence for clinician review. It is not a diagnosis.</p></div><div class="nf-review-header__actions">{% if case.evaluation_case %}<a class="nf-btn" href="{% url 'evaluation_review' case.evaluation_case.id %}">Open evidence board</a>{% endif %}{% if case.patient %}<a class="nf-btn nf-btn--ghost" href="{% url 'patient_detail' case.patient.id %}">Open patient</a>{% endif %}</div></div>
+{% if case.scan_file and case.clinical_data.input_mode != "preprocessed_3d_fixture" %}
+<p><a class="nf-btn nf-btn--ghost" href="{{ case.scan_file.url }}"><i class="fas fa-download"></i>Download source scan</a></p>
+{% endif %}
+{% if case.clinical_data.input_mode == "preprocessed_3d_fixture" %}
+<p class="nf-meta">Input: repository-provided preprocessed 3D OASIS demo fixture. This result is for local integration testing and requires clinician review.</p>
+{% endif %}
+<div class="nf-grid" style="grid-template-columns:minmax(0,1fr) minmax(0,1.2fr); align-items:start;">
+
+  <section class="nf-card">
+    <p class="nf-eyebrow">Model result</p><h2 class="nf-card-title">Classification</h2>
+    {% if case.assessment_level %}
+    <p style="margin-bottom:12px;">
+      <span class="nf-badge nf-badge--{% if case.assessment_level == 'non_demented' %}none{% elif case.assessment_level == 'early_impairment' %}early{% else %}severe{% endif %}">
+        {{ case.get_assessment_level_display }}
+      </span>
+    </p>
+    {% else %}
+    <p style="margin-bottom:12px;"><span class="nf-badge nf-badge--pending">{{ case.get_status_display }}</span></p>
+    {% endif %}
+
+    <dl class="nf-summary">
+      <dt>Interpretation</dt><dd>Model classification only</dd>
+      <dt>Scan date</dt><dd>{{ case.scan_date|date:"j M Y" }}</dd>
+      <dt>Status</dt><dd>{{ case.get_status_display }}</dd>
+    </dl>
+
+    {% if case.findings_summary %}
+    <p style="font-size:12.5px; color:var(--nf-muted); line-height:1.7;">{{ case.findings_summary }}</p>
+    {% endif %}
+  </section>
+
+  <section class="nf-card">
+    <p class="nf-eyebrow">Model evidence</p><h2 class="nf-card-title">Class probabilities</h2>
+    {% if case.probabilities %}
+    {% for label, value in case.probabilities.items %}
+    <div style="margin-bottom:12px;">
+      <div style="display:flex; justify-content:space-between; margin-bottom:5px; font-size:11.5px;">
+        <span style="font-weight:600;">{{ label }}</span>
+        <span style="color:var(--nf-muted);">{{ value|floatformat:3 }}</span>
+      </div>
+      <div class="nf-bar"><div class="nf-bar-fill" style="width:{% widthratio value 1 100 %}%"></div></div>
+    </div>
+    {% endfor %}
+    <p class="nf-meta">
+      Three classes, because training merges Very Mild and Mild Dementia into
+      Early Impairment. Early Impairment is the model&rsquo;s weakest class
+      (F1 0.61) &mdash; read those results with that in mind. Review the result alongside the patient&rsquo;s cognitive and functional evidence.
+    </p>
+    {% else %}
+    <p class="nf-empty">
+      {% if case.status == 'processing' %}<span id="mri-processing-note">Still processing. This page updates when it finishes. Preprocessing a raw scan takes about a minute.</span>
+      {% else %}No probabilities recorded.{% endif %}
+    </p>
+    {% endif %}
+  </section>
+</div>
+
+{% if clinical_inputs %}
+<section class="nf-card" style="margin-top:14px;">
+  <h2 class="nf-card-title">Clinical inputs</h2>
+  <div class="nf-scroll-x">
+    <table class="nf-table">
+      <thead><tr><th>Field</th><th>Value</th></tr></thead>
+      <tbody>
+        {% for row in clinical_inputs %}
+        <tr><td>{{ row.label }}</td><td>{{ row.value }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+{% if case.model_run %}
+<section class="nf-card nf-provenance-panel" style="margin-top:14px;"><div class="nf-card-heading"><div><p class="nf-eyebrow">Reproducibility</p><h2>Model provenance</h2></div><span class="nf-status nf-status--info">{{ case.model_run.get_status_display }}</span></div><dl class="nf-summary"><dt>Model</dt><dd>{{ case.model_run.model_name }}</dd><dt>Model version</dt><dd>{{ case.model_run.model_version }}</dd><dt>Pipeline</dt><dd>{{ case.model_run.pipeline_version }}</dd><dt>Finished</dt><dd>{{ case.model_run.finished_at|date:"M j, Y H:i"|default:"Not finished" }}</dd></dl></section>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+{% if case.status == 'processing' %}
+{# The page above promises to update itself when the job finishes. Nothing was
+   polling, so a completed case sat in the database while the user watched a
+   static "Still processing" line. Poll the existing status endpoint and reload
+   once the worker moves the case off `processing`. #}
+<script>
+  (function () {
+    var statusUrl = "{% url 'mri_case_status' case.id %}";
+    var note = document.getElementById("mri-processing-note");
+    var intervalMs = 3000;
+    var deadline = Date.now() + 15 * 60 * 1000;
+
+    function stop(message) {
+      window.clearInterval(timer);
+      if (note && message) { note.textContent = message; }
+    }
+
+    function poll() {
+      if (Date.now() > deadline) {
+        stop("Still processing after 15 minutes. Check that the inference worker is running, then reload.");
+        return;
+      }
+      fetch(statusUrl, { headers: { "X-Requested-With": "XMLHttpRequest" } })
+        .then(function (response) {
+          if (!response.ok) { throw new Error("status " + response.status); }
+          return response.json();
+        })
+        .then(function (data) {
+          if (data.status && data.status !== "processing") {
+            stop("Finished. Reloading…");
+            window.location.reload();
+          }
+        })
+        .catch(function () {
+          /* Transient failure (worker restart, brief network blip): keep polling. */
+        });
+    }
+
+    var timer = window.setInterval(poll, intervalMs);
+    poll();
+  })();
+</script>
+{% endif %}
+{% endblock %}

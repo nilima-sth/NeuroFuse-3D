@@ -1,0 +1,43 @@
+{% load static %}
+<div id="mri-notification-toast"
+     class="fixed bottom-6 right-6 z-50 hidden max-w-sm rounded-2xl bg-primary px-6 py-4 text-sm font-semibold text-on-primary shadow-soft">
+    <a id="mri-notification-toast-link" href="#" class="flex items-center gap-2">
+        <i class="fas fa-circle-check" aria-hidden="true"></i>
+        <span>Your report result has been processed. Click to View!</span>
+    </a>
+</div>
+<script>
+(function () {
+    const toast = document.getElementById("mri-notification-toast");
+    const toastLink = document.getElementById("mri-notification-toast-link");
+    if (!toast || !toastLink) return;
+
+    let tracked = [];
+
+    function checkCase(caseId) {
+        fetch(`/mri-analysis/${caseId}/status/`)
+            .then((r) => r.json())
+            .then((data) => {
+                if (data.status && data.status !== "processing") {
+                    toastLink.href = `/mri-analysis/${caseId}/`;
+                    toast.classList.remove("hidden");
+                    tracked = tracked.filter((id) => id !== caseId);
+                }
+            })
+            .catch(() => {});
+    }
+
+    function poll() {
+        fetch("/mri-analysis/pending/")
+            .then((r) => r.json())
+            .then((data) => {
+                tracked = data.pending_case_ids || [];
+                tracked.forEach(checkCase);
+            })
+            .catch(() => {})
+            .finally(() => setTimeout(poll, 15000));
+    }
+
+    poll();
+})();
+</script>

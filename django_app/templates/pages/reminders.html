@@ -1,0 +1,113 @@
+{% extends "base_nf.html" %}
+
+{% comment %}
+  Ported from the reminders pane of NeuroFuse3D/dashboard-lite.html.
+
+  The design showed "Daily at 9:30 PM" with nothing behind it. Reminder now has
+  a recurrence field, and Reminder.schedule_label produces that phrasing from
+  real data rather than the template guessing at it.
+{% endcomment %}
+
+{% block title %}Reminders · NeuroFuse-3D{% endblock %}
+{% block page_title %}Reminders{% endblock %}
+
+{% block content %}
+<div class="nf-grid" style="grid-template-columns:minmax(0,1fr) minmax(0,1.4fr); align-items:start;">
+
+  <section class="nf-card">
+    <h2 class="nf-card-title">Add a reminder</h2>
+    <form method="post" novalidate>
+      {% csrf_token %}
+      {% if reminder_form.non_field_errors %}
+      <div class="nf-flash nf-flash--error">{{ reminder_form.non_field_errors|join:" " }}</div>
+      {% endif %}
+
+      <div class="nf-field">
+        <label class="nf-label" for="{{ reminder_form.title.id_for_label }}">Title</label>
+        {{ reminder_form.title }}
+        {% for e in reminder_form.title.errors %}<p class="nf-err">{{ e }}</p>{% endfor %}
+      </div>
+
+      <div class="nf-field-row">
+        <div class="nf-field">
+          <label class="nf-label" for="{{ reminder_form.reminder_type.id_for_label }}">Type</label>
+          {{ reminder_form.reminder_type }}
+          {% for e in reminder_form.reminder_type.errors %}<p class="nf-err">{{ e }}</p>{% endfor %}
+        </div>
+        <div class="nf-field">
+          <label class="nf-label" for="{{ reminder_form.recurrence.id_for_label }}">Repeats</label>
+          {{ reminder_form.recurrence }}
+          {% for e in reminder_form.recurrence.errors %}<p class="nf-err">{{ e }}</p>{% endfor %}
+        </div>
+      </div>
+
+      <div class="nf-field">
+        <label class="nf-label" for="{{ reminder_form.reminder_at.id_for_label }}">When</label>
+        {{ reminder_form.reminder_at }}
+        {% for e in reminder_form.reminder_at.errors %}<p class="nf-err">{{ e }}</p>{% endfor %}
+      </div>
+
+      <div class="nf-field">
+        <label class="nf-label" for="{{ reminder_form.notes.id_for_label }}">Notes</label>
+        {{ reminder_form.notes }}
+      </div>
+
+      <button type="submit" class="nf-btn"><i class="fas fa-plus"></i>Save reminder</button>
+    </form>
+  </section>
+
+  <div style="display:grid; gap:14px;">
+    <section class="nf-card">
+      <h2 class="nf-card-title">Upcoming ({{ upcoming_reminders|length }})</h2>
+      {% if upcoming_reminders %}
+      <ul class="nf-list">
+        {% for reminder in upcoming_reminders %}
+        <li class="nf-list-item">
+          <span class="nf-list-icon"><i class="fas fa-bell"></i></span>
+          <div style="flex:1; min-width:0;">
+            <div class="nf-list-title">{{ reminder.title }}</div>
+            <div class="nf-list-sub">
+              {{ reminder.schedule_label }} &middot; {{ reminder.get_reminder_type_display }}
+              {% if reminder.is_recurring %}
+              <span class="nf-badge nf-badge--pending" style="margin-left:4px;">Repeats</span>
+              {% endif %}
+            </div>
+            {% if reminder.notes %}<div class="nf-list-note">{{ reminder.notes }}</div>{% endif %}
+          </div>
+          <form method="post" action="{% url 'reminder_toggle' reminder.id %}">
+            {% csrf_token %}
+            <button type="submit" class="nf-btn nf-btn--ghost"><i class="fas fa-check"></i>Done</button>
+          </form>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="nf-empty">Nothing scheduled. Add a reminder to get started.</p>
+      {% endif %}
+    </section>
+
+    <section class="nf-card">
+      <h2 class="nf-card-title">Recently completed</h2>
+      {% if recent_completed %}
+      <ul class="nf-list">
+        {% for reminder in recent_completed %}
+        <li class="nf-list-item nf-list-item--done">
+          <span class="nf-list-icon"><i class="fas fa-check"></i></span>
+          <div style="flex:1; min-width:0;">
+            <div class="nf-list-title">{{ reminder.title }}</div>
+            <div class="nf-list-sub">{{ reminder.schedule_label }}</div>
+          </div>
+          <form method="post" action="{% url 'reminder_toggle' reminder.id %}">
+            {% csrf_token %}
+            <button type="submit" class="nf-btn nf-btn--ghost"><i class="fas fa-rotate-left"></i>Undo</button>
+          </form>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="nf-empty">Completed reminders appear here.</p>
+      {% endif %}
+    </section>
+  </div>
+</div>
+{% endblock %}

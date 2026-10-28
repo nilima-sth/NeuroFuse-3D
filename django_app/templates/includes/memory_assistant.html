@@ -1,0 +1,199 @@
+<div class="memory-assistant-root" data-memory-assistant-root>
+    <button aria-label="Open memory assistant" class="memory-assistant-launcher" data-assistant-open type="button">
+        <i class="fas fa-comments" aria-hidden="true"></i>
+        <span class="memory-assistant-launcher__badge hidden" data-assistant-alert-badge></span>
+    </button>
+
+    <div aria-hidden="true" class="memory-assistant-overlay hidden" data-assistant-overlay>
+        <div aria-labelledby="memory-assistant-title" aria-modal="true" class="memory-assistant-shell" role="dialog">
+            <header class="memory-assistant-header">
+                <div class="memory-assistant-header__identity">
+                    <div class="memory-assistant-avatar"><i class="fas fa-heart-pulse" aria-hidden="true"></i></div>
+                    <div>
+                        <p class="memory-assistant-header__eyebrow">{% if nf_is_doctor %}Clinic workspace{% else %}Personal support{% endif %}</p>
+                        <h2 class="memory-assistant-header__title" id="memory-assistant-title">NeuroFuse Assistant</h2>
+                    </div>
+                </div>
+                <div class="memory-assistant-header__controls">
+                    <button aria-label="Toggle voice replies" class="memory-icon-button" data-assistant-speak-toggle title="Voice replies" type="button">
+                        <i class="fas fa-volume-high" aria-hidden="true"></i>
+                    </button>
+                    <button aria-label="Close memory assistant" class="memory-icon-button" data-assistant-close title="Close" type="button">
+                        <i class="fas fa-xmark" aria-hidden="true"></i>
+                    </button>
+                </div>
+            </header>
+
+            <div class="memory-assistant-body">
+                <section class="memory-chat-panel" aria-label="Assistant chat">
+                    <div class="memory-chat-banner">
+                        <div>
+                            <p class="memory-chat-banner__eyebrow">Decision support only</p>
+                            <p class="memory-chat-banner__text" data-assistant-disclaimer></p>
+                        </div>
+                        <p class="memory-chat-banner__date" data-assistant-today></p>
+                    </div>
+                    <div class="memory-quick-actions" data-assistant-quick-actions></div>
+                    <div aria-live="polite" class="memory-messages" data-assistant-messages></div>
+                    <div aria-live="polite" class="memory-assistant-feedback hidden" data-assistant-feedback></div>
+                    <form class="memory-chat-composer" data-chat-form>
+                        <button aria-label="Use microphone" class="memory-icon-button memory-chat-composer__mic" data-assistant-mic title="Voice input" type="button">
+                            <i class="fas fa-microphone" aria-hidden="true"></i>
+                        </button>
+                        <label class="sr-only" for="memory-assistant-message">Message</label>
+                        <input class="memory-chat-composer__input" data-chat-input id="memory-assistant-message" name="message" placeholder="Ask a question or start a memory exercise" type="text" autocomplete="off">
+                        <button aria-label="Send message" class="memory-chat-composer__send" type="submit">
+                            <i class="fas fa-paper-plane" aria-hidden="true"></i>
+                        </button>
+                    </form>
+                </section>
+
+                <aside class="memory-workspace" aria-label="Memory support records">
+                    <div class="memory-workspace__tabs" role="tablist" aria-label="Memory assistant tools">
+                        <button class="memory-tab is-active" data-panel-target="overview" id="memory-tab-overview" role="tab" aria-controls="memory-panel-overview" aria-selected="true" type="button">Overview</button>
+                        <button class="memory-tab" data-auth-only data-panel-target="reminders" id="memory-tab-reminders" role="tab" aria-controls="memory-panel-reminders" aria-selected="false" type="button">Reminders</button>
+                        <button class="memory-tab" data-auth-only data-panel-target="appointments" id="memory-tab-appointments" role="tab" aria-controls="memory-panel-appointments" aria-selected="false" type="button">Appointments</button>
+                        <button class="memory-tab" data-auth-only data-panel-target="care" id="memory-tab-care" role="tab" aria-controls="memory-panel-care" aria-selected="false" type="button">Care records</button>
+                    </div>
+
+                    <div class="memory-workspace__content">
+                        <section class="memory-panel is-active" data-panel="overview" id="memory-panel-overview" role="tabpanel" aria-labelledby="memory-tab-overview">
+                            <div class="memory-panel__intro">
+                                <p class="memory-panel__eyebrow">Today</p>
+                                <h3 class="memory-panel__title">Care at a glance</h3>
+                            </div>
+                            <div class="memory-access-note hidden" data-assistant-access-note></div>
+                            <div class="memory-summary-band" data-memory-summary></div>
+
+                            <div data-auth-only>
+                                <section class="memory-mini-section">
+                                    <div class="memory-mini-section__header"><h4>Recent trend</h4></div>
+                                    <div class="memory-metric-list" data-trend-summary></div>
+                                </section>
+                                <section class="memory-mini-section">
+                                    <div class="memory-mini-section__header"><h4>Active alerts</h4></div>
+                                    <div class="memory-record-list" data-alert-list></div>
+                                </section>
+                                <section class="memory-mini-section memory-split-section">
+                                    <div>
+                                        <div class="memory-mini-section__header"><h4>Memory checks</h4></div>
+                                        <div class="memory-record-list" data-memory-results></div>
+                                    </div>
+                                    <div>
+                                        <div class="memory-mini-section__header"><h4>Game activity</h4></div>
+                                        <div class="memory-record-list" data-game-results></div>
+                                    </div>
+                                </section>
+                                <section class="memory-mini-section memory-split-section">
+                                    <div>
+                                        <div class="memory-mini-section__header"><h4>Care contacts</h4></div>
+                                        <div class="memory-link-list" data-contact-list></div>
+                                    </div>
+                                    <div>
+                                        <div class="memory-mini-section__header"><h4>Saved places</h4></div>
+                                        <div class="memory-link-list" data-location-list></div>
+                                    </div>
+                                </section>
+                            </div>
+                        </section>
+
+                        <section class="memory-panel" data-auth-only data-panel="reminders" id="memory-panel-reminders" role="tabpanel" aria-labelledby="memory-tab-reminders" hidden>
+                            <div class="memory-panel__intro">
+                                <p class="memory-panel__eyebrow">Routine support</p>
+                                <h3 class="memory-panel__title">Reminders</h3>
+                            </div>
+                            <form class="memory-form" data-reminder-form>
+                                <div class="memory-form__grid two-up">
+                                    <label>Type<select name="reminder_type" required><option value="medicine">Medicine</option><option value="meal">Meal</option><option value="sleep">Sleep</option><option value="routine">Routine task</option><option value="exercise">Memory exercise</option><option value="appointment">Appointment</option></select></label>
+                                    <label>Repeats<select name="recurrence" required><option value="once">One-off</option><option value="daily">Every day</option><option value="weekdays">Weekdays only</option><option value="weekly">Every week</option></select></label>
+                                </div>
+                                <label>Title<input name="title" maxlength="140" required></label>
+                                <label>When<input name="reminder_at" type="datetime-local" required></label>
+                                <label>Notes<textarea name="notes" rows="2"></textarea></label>
+                                <button class="memory-form__submit" type="submit"><i class="fas fa-bell" aria-hidden="true"></i> Save reminder</button>
+                            </form>
+                            <div class="memory-record-list" data-reminder-list></div>
+                        </section>
+
+                        <section class="memory-panel" data-auth-only data-panel="appointments" id="memory-panel-appointments" role="tabpanel" aria-labelledby="memory-tab-appointments" hidden>
+                            <div class="memory-panel__intro">
+                                <p class="memory-panel__eyebrow">Follow-up planning</p>
+                                <h3 class="memory-panel__title">Appointments</h3>
+                            </div>
+                            <form class="memory-form" data-appointment-form>
+                                <div class="memory-form__grid two-up">
+                                    <label>Patient name<input name="patient_name" maxlength="120" required></label>
+                                    <label>Email<input name="email" type="email" required></label>
+                                </div>
+                                <div class="memory-form__grid three-up">
+                                    <label>Date<input name="appointment_date" type="date" required></label>
+                                    <label>Time<input name="appointment_time" type="time"></label>
+                                    <label>Window<select name="time_window" required><option value="morning">Morning</option><option value="afternoon">Afternoon</option><option value="evening">Evening</option></select></label>
+                                </div>
+                                <label>Notes<textarea name="notes" rows="2"></textarea></label>
+                                <button class="memory-form__submit" type="submit"><i class="fas fa-calendar-check" aria-hidden="true"></i> Save appointment</button>
+                            </form>
+                            <div class="memory-record-list" data-appointment-list></div>
+                        </section>
+
+                        <section class="memory-panel" data-auth-only data-panel="care" id="memory-panel-care" role="tabpanel" aria-labelledby="memory-tab-care" hidden>
+                            <div class="memory-panel__intro">
+                                <p class="memory-panel__eyebrow">Personal support record</p>
+                                <h3 class="memory-panel__title">Care records</h3>
+                            </div>
+
+                            <details class="memory-form-section" open>
+                                <summary>Health note</summary>
+                                <form class="memory-form" data-health-note-form>
+                                    <label>Note type<select name="note_type" required><option value="daily">Daily health</option><option value="doctor">Doctor recommendation</option><option value="mood">Mood note</option><option value="safety">Safety note</option></select></label>
+                                    <label>Title<input name="title" maxlength="140" required></label>
+                                    <label>Details<textarea name="details" required></textarea></label>
+                                    <button class="memory-form__submit" type="submit"><i class="fas fa-note-sticky" aria-hidden="true"></i> Save health note</button>
+                                </form>
+                            </details>
+                            <div class="memory-record-list" data-health-note-list></div>
+
+                            <details class="memory-form-section">
+                                <summary>Doctor visit</summary>
+                                <form class="memory-form" data-doctor-form>
+                                    <div class="memory-form__grid two-up">
+                                        <label>Visit date<input name="visit_date" type="date" required></label>
+                                        <label class="memory-checkbox-row"><input name="visited" type="checkbox" checked> Visit completed</label>
+                                    </div>
+                                    <label>Doctor name<input name="doctor_name" maxlength="120" required></label>
+                                    <label>Advice<textarea name="advice" rows="2"></textarea></label>
+                                    <label>Next check-up<input name="next_checkup" type="datetime-local"></label>
+                                    <label>Notes<textarea name="notes" rows="2"></textarea></label>
+                                    <button class="memory-form__submit" type="submit"><i class="fas fa-user-doctor" aria-hidden="true"></i> Save visit</button>
+                                </form>
+                            </details>
+                            <div class="memory-record-list" data-doctor-list></div>
+
+                            <details class="memory-form-section">
+                                <summary>Care profile</summary>
+                                <form class="memory-form" data-profile-form>
+                                    <label>Patient name<input name="patient_name" maxlength="120" required></label>
+                                    <div class="memory-form__grid two-up">
+                                        <label>Caregiver name<input name="caregiver_name" maxlength="120"></label>
+                                        <label>Caregiver contact<input name="caregiver_contact" maxlength="80"></label>
+                                        <label>Family contact name<input name="family_contact_name" maxlength="120"></label>
+                                        <label>Family contact<input name="family_contact" maxlength="80"></label>
+                                        <label>Doctor name<input name="doctor_name" maxlength="120"></label>
+                                        <label>Doctor contact<input name="doctor_contact" maxlength="80"></label>
+                                    </div>
+                                    <label>Next check-up<input name="next_checkup" type="datetime-local"></label>
+                                    <label>Doctor advice<textarea name="doctor_advice" rows="2"></textarea></label>
+                                    <label>Home address<input name="home_address" maxlength="255"></label>
+                                    <label>Clinic address<input name="clinic_address" maxlength="255"></label>
+                                    <label>Hospital address<input name="hospital_address" maxlength="255"></label>
+                                    <label>Alert threshold<input name="alert_threshold" type="number" min="1" max="20" required></label>
+                                    <button class="memory-form__submit" type="submit"><i class="fas fa-floppy-disk" aria-hidden="true"></i> Save profile</button>
+                                </form>
+                            </details>
+                        </section>
+                    </div>
+                </aside>
+            </div>
+        </div>
+    </div>
+</div>

@@ -1,0 +1,161 @@
+{% extends "base_nf.html" %}
+{% load static %}
+
+{% comment %}
+  Ported from the appointments pane of NeuroFuse3D/dashboard-lite.html.
+
+  The three-step booking wizard is kept exactly as the view drives it
+  (slot -> clinician -> confirm); only the skin changes. Doctors come from
+  DoctorProfile, so the list reflects real availability rather than the
+  hardcoded roster the design assumed.
+{% endcomment %}
+
+{% block title %}Appointments · NeuroFuse-3D{% endblock %}
+{% block page_title %}Appointments{% endblock %}
+
+{% block content %}
+<div class="nf-grid" style="grid-template-columns:minmax(0,1.3fr) minmax(0,1fr); align-items:start;">
+
+  <section class="nf-card">
+    <h2 class="nf-card-title">Book an appointment</h2>
+
+    <ol class="nf-steps">
+      <li class="nf-step{% if appointment_step == 1 %} is-active{% elif appointment_step > 1 %} is-done{% endif %}">
+        <span class="nf-step-num">1</span>Slot
+      </li>
+      <li class="nf-step{% if appointment_step == 2 %} is-active{% elif appointment_step > 2 %} is-done{% endif %}">
+        <span class="nf-step-num">2</span>Clinician
+      </li>
+      <li class="nf-step{% if appointment_step == 3 %} is-active{% endif %}">
+        <span class="nf-step-num">3</span>Confirm
+      </li>
+    </ol>
+
+    {% if appointment_step == 1 %}
+    <form method="post" novalidate>
+      {% csrf_token %}
+      <input type="hidden" name="booking_step" value="1">
+
+      {% if appointment_form.non_field_errors %}
+      <div class="nf-flash nf-flash--error">{{ appointment_form.non_field_errors|join:" " }}</div>
+      {% endif %}
+
+      <div class="nf-field-row">
+        <div class="nf-field">
+          <label class="nf-label" for="{{ appointment_form.patient_name.id_for_label }}">Patient name</label>
+          {{ appointment_form.patient_name }}
+          {% for e in appointment_form.patient_name.errors %}<p class="nf-err">{{ e }}</p>{% endfor %}
+        </div>
+        <div class="nf-field">
+          <label class="nf-label" for="{{ appointment_form.email.id_for_label }}">Email</label>
+          {{ appointment_form.email }}
+          {% for e in appointment_form.email.errors %}<p class="nf-err">{{ e }}</p>{% endfor %}
+        </div>
+      </div>
+
+      <div class="nf-field-row">
+        <div class="nf-field">
+          <label class="nf-label" for="{{ appointment_form.appointment_date.id_for_label }}">Date</label>
+          {{ appointment_form.appointment_date }}
+          {% for e in appointment_form.appointment_date.errors %}<p class="nf-err">{{ e }}</p>{% endfor %}
+        </div>
+        <div class="nf-field">
+          <label class="nf-label" for="{{ appointment_form.time_window.id_for_label }}">Time period</label>
+          {{ appointment_form.time_window }}
+          {% for e in appointment_form.time_window.errors %}<p class="nf-err">{{ e }}</p>{% endfor %}
+        </div>
+      </div>
+
+      <div class="nf-field">
+        <label class="nf-label" for="{{ appointment_form.notes.id_for_label }}">Care notes</label>
+        {{ appointment_form.notes }}
+      </div>
+
+      <button type="submit" class="nf-btn"><i class="fas fa-arrow-right"></i>Find available clinicians</button>
+    </form>
+
+    {% elif appointment_step == 2 %}
+    <form method="post" novalidate>
+      {% csrf_token %}
+      <input type="hidden" name="booking_step" value="2">
+      <input type="hidden" name="patient_name" value="{{ booking_payload.patient_name }}">
+      <input type="hidden" name="email" value="{{ booking_payload.email }}">
+      <input type="hidden" name="appointment_date" value="{{ booking_payload.appointment_date }}">
+      <input type="hidden" name="time_window" value="{{ booking_payload.time_window }}">
+      <input type="hidden" name="notes" value="{{ booking_payload.notes }}">
+
+      <p class="nf-slot">Requested slot:
+        <strong>{{ booking_payload.appointment_date }} &middot; {{ booking_payload.time_window|title }}</strong></p>
+
+      <div class="nf-doctors">
+        {% for doctor in available_doctors %}
+        <label class="nf-doctor">
+          <input type="radio" name="doctor_name" value="{{ doctor.name }}">
+          <span class="nf-doctor-card">
+            <img src="{% static doctor.photo %}" alt="" class="nf-doctor-photo">
+            <span style="min-width:0;">
+              <span class="nf-list-title">{{ doctor.name }}</span>
+              <span class="nf-list-sub">{{ doctor.specialty }}</span>
+            </span>
+          </span>
+        </label>
+        {% endfor %}
+      </div>
+      {% for e in doctor_form.doctor_name.errors %}<p class="nf-err">{{ e }}</p>{% endfor %}
+
+      <div style="display:flex; gap:8px; margin-top:14px;">
+        <button type="submit" class="nf-btn"><i class="fas fa-arrow-right"></i>Continue</button>
+        <a href="{% url 'appointments' %}" class="nf-btn nf-btn--ghost">Start over</a>
+      </div>
+    </form>
+
+    {% else %}
+    <form method="post" novalidate>
+      {% csrf_token %}
+      <input type="hidden" name="booking_step" value="3">
+      <input type="hidden" name="patient_name" value="{{ booking_payload.patient_name }}">
+      <input type="hidden" name="email" value="{{ booking_payload.email }}">
+      <input type="hidden" name="appointment_date" value="{{ booking_payload.appointment_date }}">
+      <input type="hidden" name="time_window" value="{{ booking_payload.time_window }}">
+      <input type="hidden" name="notes" value="{{ booking_payload.notes }}">
+      <input type="hidden" name="doctor_name" value="{{ selected_doctor }}">
+
+      <dl class="nf-summary">
+        <dt>Patient</dt><dd>{{ booking_payload.patient_name }}</dd>
+        <dt>Clinician</dt><dd>{{ selected_doctor }}</dd>
+        <dt>When</dt><dd>{{ booking_payload.appointment_date }} &middot; {{ booking_payload.time_window|title }}</dd>
+        {% if booking_payload.notes %}<dt>Notes</dt><dd>{{ booking_payload.notes }}</dd>{% endif %}
+      </dl>
+
+      <div style="display:flex; gap:8px;">
+        <button type="submit" class="nf-btn"><i class="fas fa-check"></i>Confirm booking</button>
+        <a href="{% url 'appointments' %}" class="nf-btn nf-btn--ghost">Start over</a>
+      </div>
+    </form>
+    {% endif %}
+  </section>
+
+  <section class="nf-card">
+    <h2 class="nf-card-title">Upcoming</h2>
+    {% if upcoming_appointments %}
+    <ul class="nf-list">
+      {% for appointment in upcoming_appointments %}
+      <li class="nf-list-item">
+        <span class="nf-list-icon"><i class="fas fa-calendar-check"></i></span>
+        <div style="flex:1; min-width:0;">
+          <div class="nf-list-title">{{ appointment.doctor_name }}</div>
+          <div class="nf-list-sub">
+            {{ appointment.appointment_date }} &middot; {{ appointment.get_time_window_display }}
+            at {{ appointment.appointment_time }}
+          </div>
+          {% if appointment.notes %}<div class="nf-list-note">{{ appointment.notes }}</div>{% endif %}
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="nf-empty">No upcoming appointments.</p>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

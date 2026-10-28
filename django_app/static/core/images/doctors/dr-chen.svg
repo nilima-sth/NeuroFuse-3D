@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320" role="img" aria-labelledby="title desc">
+  <title id="title">Portrait of Dr Chen</title>
+  <desc id="desc">Illustrated headshot of Dr Chen.</desc>
+  <rect width="320" height="320" fill="#f4f1ea"/>
+  <circle cx="160" cy="118" r="80" fill="#3e3a35"/>
+  <circle cx="160" cy="124" r="63" fill="#f0c9a8"/>
+  <path d="M100 101c10-23 30-42 58-47 34-7 66 7 84 35-17-4-37-3-52 1-20-10-49-8-90 11z" fill="#2a2724"/>
+  <circle cx="136" cy="124" r="6" fill="#2d2523"/>
+  <circle cx="183" cy="124" r="6" fill="#2d2523"/>
+  <path d="M122 157c11 18 28 28 38 28s27-10 38-28" fill="none" stroke="#c17f61" stroke-linecap="round" stroke-width="7"/>
+  <path d="M148 142c5 5 20 5 24 0" fill="none" stroke="#ae6f55" stroke-linecap="round" stroke-width="5"/>
+  <path d="M78 308c11-62 50-102 82-102 32 0 72 40 83 102z" fill="#ffffff"/>
+  <path d="M113 309l21-95 26 18 26-18 21 95z" fill="#b08754"/>
+  <path d="M145 208h30l-15 22z" fill="#f3e7d2"/>
+</svg>
