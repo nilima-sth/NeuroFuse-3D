@@ -1,0 +1,3 @@
+# Install from the repository root. The pinned web and legacy ML dependencies
+# are declared in pyproject.toml; requirements.txt remains the MRI research list.
+-e .[ml]

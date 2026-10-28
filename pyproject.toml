@@ -1,0 +1,73 @@
+[build-system]
+requires = ["setuptools==84.0.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "neurofuse-clinic"
+version = "0.2.0"
+description = "Clinician-facing cognitive-care decision support prototype"
+requires-python = ">=3.10,<3.13"
+dependencies = [
+  "Django==5.2.17",
+  "psycopg[binary]==3.3.4",
+  "python-dotenv==1.2.3",
+  # core.views.report_pdf renders the signed clinical report; a runtime
+  # dependency of the web app, not of the ml extra.
+  "reportlab==4.2.5",
+  "setuptools==84.0.0",
+]
+
+[project.optional-dependencies]
+ml = [
+  "joblib==1.5.3",
+  "librosa==0.11.0",
+  "monai==1.6.0",
+  "nibabel==5.4.2",
+  "numpy==1.26.4",
+  "pandas==2.3.3",
+  "scikit-learn==1.5.2",
+  "scipy==1.15.3",
+  "SimpleITK==2.5.6",
+  "torch==2.13.0",
+  "torchvision==0.28.0",
+  "transformers==5.15.0",
+  "websocket-client==1.8.0",
+  "xgboost==3.1.2",
+]
+dev = [
+  "bandit==1.8.6",
+  "coverage==7.15.4",
+  "pip-audit==2.9.0",
+  "ruff==0.12.12",
+]
+# Optional local language model for the assistant. Standalone llama.cpp
+# backend - no torch, no API key, no server. Install with `.[llm]` and point
+# NEUROFUSE_LLM_MODEL_PATH at a small GGUF file (see docs/local-llm.md).
+# Without it the assistant runs on rules + retrieval as before.
+llm = [
+  "llama-cpp-python==0.3.2",
+]
+
+[tool.setuptools.packages.find]
+where = [".", "django_app", "src"]
+include = ["configs*", "ml*", "core*", "mindful_curator*", "mri*"]
+
+[tool.ruff]
+target-version = "py310"
+line-length = 120
+exclude = [
+  "django_app/core/migrations",
+  "_unnecessary_review",
+  "ml/mri/preprocessing/preprocess_v3.py",
+  "ml/voice/dataset_loader.py",
+  "ml/voice/finetune_model.py",
+  "ml/voice/train_fusion.py",
+]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B"]
+ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+"django_app/core/tests.py" = ["E402", "F841", "I001"]
+"django_app/core/test_phase1.py" = ["E402"]
