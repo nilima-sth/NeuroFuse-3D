@@ -21,12 +21,14 @@ from .models import (
     HealthNote,
     InferenceJob,
     MemoryTestResult,
+    ModelRun,
     MRICase,
     Patient,
     Reminder,
     UserProfile,
     WellnessEntry,
 )
+from .test_factories import make_doctor
 
 
 from .views import doctor_required, get_available_doctors_for_slot, is_doctor
@@ -481,8 +483,8 @@ class VoiceValidationTests(TestCase):
 
 class XGBoostScreeningTests(TestCase):
     def setUp(self):
-        self.user = User.objects.create_user(username="caregiver", password="StrongPass123")
-        self.client.login(username="caregiver", password="StrongPass123")
+        self.user = make_doctor("caregiver@example.com", password="StrongPass123")
+        self.client.login(username="caregiver@example.com", password="StrongPass123")
 
     @patch("core.diagnostics.predict_lifestyle")
     def _legacy_screening_with_skipped_voice(self, mock_predict_lifestyle):
@@ -1502,7 +1504,19 @@ class VoiceScreeningRecordTests(TestCase):
         self.assertFalse(weak.is_conclusive)
 
     def test_dashboard_surfaces_latest_screening(self):
-        VoiceScreening.record(self.result, user=self.user, metadata=self.metadata)
+        reviewer = make_doctor("screening-reviewer@example.com")
+        run = ModelRun.objects.create(
+            modality=ModelRun.Modality.VOICE,
+            model_name="Test voice model",
+            status=ModelRun.Status.COMPLETE,
+            patient_review_status=ModelRun.PatientReviewStatus.RELEASED,
+            patient_reviewed_by=reviewer,
+            patient_reviewed_at=timezone.now(),
+            created_by=reviewer,
+        )
+        VoiceScreening.record(
+            self.result, user=self.user, metadata=self.metadata, model_run=run,
+        )
         self.client.force_login(self.user)
         response = self.client.get(reverse("dashboard"))
         self.assertEqual(response.status_code, 200)
@@ -1867,9 +1881,10 @@ class WholeAppSkinTests(TestCase):
 
     ANON = ["home", "login", "signup"]
     SHARED = ["dashboard", "reminders", "appointments", "wellness", "games",
-              "game_play", "voice_test", "xgboost_screening"]
+              "game_play"]
     CLINICAL = ["patient_list", "patient_create", "clinical_reports",
-                "clinical_analytics", "doctor_schedule", "mri_analysis"]
+                "clinical_analytics", "doctor_schedule", "mri_analysis",
+                "voice_test", "xgboost_screening"]
 
     def setUp(self):
         self.patient = User.objects.create_user(
@@ -1953,8 +1968,19 @@ class DashboardRoleContentTests(TestCase):
             doctor=self.doctor, user=self.patient_user,
             full_name="Asha Gurung", stage=Patient.Stage.EARLY_IMPAIRMENT,
         )
+        run = ModelRun.objects.create(
+            patient=self.record,
+            modality=ModelRun.Modality.VOICE,
+            model_name="Test voice model",
+            status=ModelRun.Status.COMPLETE,
+            patient_review_status=ModelRun.PatientReviewStatus.RELEASED,
+            patient_reviewed_by=self.doctor,
+            patient_reviewed_at=timezone.now(),
+            created_by=self.doctor,
+        )
         VoiceScreening.objects.create(
             user=self.patient_user, patient=self.record,
+            model_run=run,
             outcome=VoiceScreening.Outcome.LIKELY,
             probability=78.4, decision_threshold=55.0,
         )

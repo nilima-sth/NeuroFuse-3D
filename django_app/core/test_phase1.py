@@ -231,7 +231,7 @@ class AppointmentIntegrityTests(TestCase):
 
 class MemoryAndGamesRegressionTests(TestCase):
     def setUp(self):
-        self.user = make_user("memory-games@example.com")
+        self.user = make_doctor("memory-games@example.com")
         self.client.force_login(self.user)
 
     def test_memory_assistant_loads_operational_workspace_styles_and_forms(self):

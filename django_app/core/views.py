@@ -60,6 +60,7 @@ from .forms import (
 )
 from .models import (
     Appointment,
+    AuditEvent,
     CareAlert,
     ChatMessage,
     ClinicalReview,
@@ -936,8 +937,36 @@ def dashboard(request, current_page="dashboard"):
     total_patients = (
         doctor_patients(request.user).count() if is_doctor(request.user) else 0
     )
-    recent_cases = accessible_mri_cases(request.user).select_related("patient")[:5]
-    latest_screening = VoiceScreening.objects.filter(user=request.user).first()
+    if is_doctor(request.user):
+        recent_cases = accessible_mri_cases(request.user).select_related("patient")[:5]
+        latest_screening = VoiceScreening.objects.filter(user=request.user).first()
+        visible_mri_count = accessible_mri_cases(request.user).count()
+        visible_voice_count = VoiceScreening.objects.filter(user=request.user).count()
+    else:
+        patient = Patient.objects.filter(user=request.user).first()
+        patient_scope = Q(patient__isnull=True, user=request.user)
+        if patient is not None:
+            patient_scope |= Q(patient=patient)
+        released_runs = Q(
+            model_run__status=ModelRun.Status.COMPLETE,
+            model_run__patient_review_status=ModelRun.PatientReviewStatus.RELEASED,
+        )
+        recent_cases = MRICase.objects.filter(
+            patient_scope,
+            released_runs,
+        ).select_related("patient", "model_run")[:5]
+        latest_screening = VoiceScreening.objects.filter(
+            patient_scope,
+            released_runs,
+        ).select_related("model_run").first()
+        visible_mri_count = MRICase.objects.filter(
+            patient_scope,
+            released_runs,
+        ).count()
+        visible_voice_count = VoiceScreening.objects.filter(
+            patient_scope,
+            released_runs,
+        ).count()
     patient_nudges = [] if is_doctor(request.user) else build_nudges(request.user)
 
     return render_page(
@@ -955,8 +984,8 @@ def dashboard(request, current_page="dashboard"):
                     status__in=ACTIVE_APPOINTMENT_STATUSES,
                 ).count(),
                 "wellness_entries": WellnessEntry.objects.filter(user=request.user).count(),
-                "mri_cases": accessible_mri_cases(request.user).count(),
-                "voice_screenings": VoiceScreening.objects.filter(user=request.user).count(),
+                "mri_cases": visible_mri_count,
+                "voice_screenings": visible_voice_count,
             },
             "upcoming_appointments": upcoming_appointments,
             "latest_wellness": latest_wellness,
@@ -1635,6 +1664,7 @@ def game_play(request):
 
 
 @login_required(login_url="login")
+@doctor_required
 @voice_feature_enabled
 def xgboost_screening(request):
     form = QuestionnaireScreeningForm(
@@ -1734,10 +1764,10 @@ def screening_processing(request):
 def screening_review_queue(request):
     mri_cases = accessible_mri_cases(request.user).filter(
         status__in=[MRICase.Status.COMPLETE, MRICase.Status.FLAGGED]
-    ).select_related("patient")[:50]
+    ).select_related("patient", "model_run", "model_run__patient_reviewed_by")[:50]
     voice_screenings = VoiceScreening.objects.filter(
         Q(patient__doctor=request.user) | Q(user=request.user)
-    ).select_related("patient")[:50]
+    ).select_related("patient", "model_run", "model_run__patient_reviewed_by")[:50]
     evaluation_cases = EvaluationCase.objects.filter(
         primary_clinician=request.user,
         patient__doctor=request.user,
@@ -1971,6 +2001,7 @@ def voice_patient_clinical_context(request, patient_id):
 
 
 @login_required(login_url="login")
+@doctor_required
 @voice_feature_enabled
 def voice_test(request):
     files = request.FILES.copy()
@@ -3014,10 +3045,14 @@ def patient_reports(request):
     mri_cases = MRICase.objects.filter(
         patient_filter | user_filter,
         status=MRICase.Status.COMPLETE,
-    ).select_related("patient", "user", "model_run")[:20]
+        model_run__status=ModelRun.Status.COMPLETE,
+        model_run__patient_review_status=ModelRun.PatientReviewStatus.RELEASED,
+    ).select_related("patient", "user", "model_run", "model_run__patient_reviewed_by")[:20]
     voice_screenings = VoiceScreening.objects.filter(
         patient_filter | user_filter,
-    ).select_related("patient", "user", "model_run")[:20]
+        model_run__status=ModelRun.Status.COMPLETE,
+        model_run__patient_review_status=ModelRun.PatientReviewStatus.RELEASED,
+    ).select_related("patient", "user", "model_run", "model_run__patient_reviewed_by")[:20]
     reports = Report.objects.filter(
         patient=patient,
         status=Report.Status.SIGNED,
@@ -3034,6 +3069,67 @@ def patient_reports(request):
             "reports": reports,
         },
     )
+
+
+@login_required(login_url="login")
+@doctor_required
+@require_POST
+def model_run_patient_release(request, run_id):
+    run = get_object_or_404(
+        ModelRun.objects.select_related("patient", "created_by"),
+        Q(patient__doctor=request.user) | Q(patient__isnull=True, created_by=request.user),
+        pk=run_id,
+    )
+    action = request.POST.get("action", "").strip().lower()
+    if action not in {"release", "withhold"}:
+        return HttpResponse("Unknown review action.", status=400)
+    if action == "release" and run.status != ModelRun.Status.COMPLETE:
+        messages.error(request, "Only completed model results can be released to a patient.")
+    else:
+        previous_status = run.patient_review_status
+        run.patient_review_status = (
+            ModelRun.PatientReviewStatus.RELEASED
+            if action == "release"
+            else ModelRun.PatientReviewStatus.WITHHELD
+        )
+        run.patient_reviewed_by = request.user
+        run.patient_reviewed_at = timezone.now()
+        run.patient_review_note = request.POST.get("review_note", "").strip()[:2000]
+        run.save(update_fields=[
+            "patient_review_status",
+            "patient_reviewed_by",
+            "patient_reviewed_at",
+            "patient_review_note",
+        ])
+        AuditEvent.objects.create(
+            actor=request.user,
+            event_type=(
+                "model_result_released"
+                if action == "release"
+                else "model_result_withheld"
+            ),
+            object_type="ModelRun",
+            object_id=str(run.pk),
+            metadata={
+                "modality": run.modality,
+                "previous_status": previous_status,
+                "new_status": run.patient_review_status,
+            },
+        )
+        messages.success(
+            request,
+            "Result released to the patient."
+            if action == "release"
+            else "Result withheld from the patient.",
+        )
+
+    try:
+        mri_case = run.mri_case
+    except MRICase.DoesNotExist:
+        mri_case = None
+    if mri_case is not None:
+        return redirect("mri_case_detail", case_id=mri_case.pk)
+    return redirect("screening_review_queue")
 
 
 @login_required(login_url="login")

@@ -9,6 +9,7 @@ from .models import (
     DoctorProfile,
     EvaluationCase,
     MRICase,
+    ModelRun,
     Report,
     VoiceScreening,
 )
@@ -116,7 +117,18 @@ class PatientReportsTests(TestCase):
         self.client.force_login(self.patient_user)
 
     def test_patient_reports_show_their_mri_voice_and_signed_reports(self):
-        MRICase.objects.create(
+        mri_run = ModelRun.objects.create(
+            evaluation_case=self.case,
+            patient=self.patient,
+            modality=ModelRun.Modality.MRI,
+            model_name="MRI model",
+            status=ModelRun.Status.COMPLETE,
+            patient_review_status=ModelRun.PatientReviewStatus.RELEASED,
+            patient_reviewed_by=self.doctor,
+            patient_reviewed_at=timezone.now(),
+            created_by=self.doctor,
+        )
+        own_mri = MRICase.objects.create(
             patient=self.patient,
             evaluation_case=self.case,
             user=self.doctor,
@@ -126,6 +138,18 @@ class PatientReportsTests(TestCase):
             status=MRICase.Status.COMPLETE,
             assessment_level=MRICase.AssessmentLevel.EARLY_IMPAIRMENT,
             probabilities={"Non_Demented": 0.2, "Early_Impairment": 0.7, "Moderate_Severe": 0.1},
+            model_run=mri_run,
+        )
+        voice_run = ModelRun.objects.create(
+            evaluation_case=self.case,
+            patient=self.patient,
+            modality=ModelRun.Modality.VOICE,
+            model_name="Voice model",
+            status=ModelRun.Status.COMPLETE,
+            patient_review_status=ModelRun.PatientReviewStatus.RELEASED,
+            patient_reviewed_by=self.doctor,
+            patient_reviewed_at=timezone.now(),
+            created_by=self.doctor,
         )
         VoiceScreening.objects.create(
             user=self.doctor,
@@ -137,6 +161,7 @@ class PatientReportsTests(TestCase):
             reliability_score=1.0,
             feature_coverage=100.0,
             transcript_word_count=173,
+            model_run=voice_run,
         )
         Report.objects.create(
             patient=self.patient,
@@ -175,6 +200,7 @@ class PatientReportsTests(TestCase):
         self.assertContains(response, "Cognitive evaluation")
         self.assertNotContains(response, "Draft should stay private")
         self.assertNotContains(response, "OTHER-MRI-001")
+        self.assertNotContains(response, reverse("mri_case_detail", args=[own_mri.pk]))
 
     def test_patient_reports_are_in_patient_navigation(self):
         response = self.client.get(reverse("patient_dashboard"))

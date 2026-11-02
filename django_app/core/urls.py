@@ -88,6 +88,11 @@ urlpatterns = [
     path("mri-analysis/<int:case_id>/status/", views.mri_case_status, name="mri_case_status"),
     path("mri-analysis/pending/", views.mri_pending_cases, name="mri_pending_cases"),
     path(
+        "model-runs/<int:run_id>/patient-release/",
+        views.model_run_patient_release,
+        name="model_run_patient_release",
+    ),
+    path(
         "mri-analysis/patient/<int:patient_id>/clinical/",
         views.mri_patient_clinical_context,
         name="mri_patient_clinical_context",

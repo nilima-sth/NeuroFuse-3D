@@ -14,6 +14,8 @@ class PatientClinicianRouteDenialTests(TestCase):
         ("screening_overview", ()),
         ("screening_mri", ()),
         ("screening_voice", ()),
+        ("voice_test", ()),
+        ("xgboost_screening", ()),
         ("screening_processing", ()),
         ("screening_review_queue", ()),
         ("patient_list", ()),
@@ -42,6 +44,7 @@ class PatientClinicianRouteDenialTests(TestCase):
     POST_ROUTES = (
         ("report_sign", (999_999,)),
         ("appointment_status_update", (999_999,)),
+        ("model_run_patient_release", (999_999,)),
     )
 
     def setUp(self):

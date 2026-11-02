@@ -1,11 +1,11 @@
 from django.test import TestCase
-from django.contrib.auth import get_user_model
 from core.models import VoiceScreening
+from core.test_factories import make_doctor, make_patient
 
 class CohortDemoTests(TestCase):
     def setUp(self):
-        U=get_user_model()
-        self.u=U.objects.create_user(username="cohortdoc",email="c@example.com",password="Pw!23456xyz")
+        self.u = make_doctor("c@example.com", password="Pw!23456xyz")
+        self.patient = make_patient(self.u, "Cohort Patient")
         self.client.force_login(self.u)
 
     def test_picker_renders(self):
@@ -19,7 +19,9 @@ class CohortDemoTests(TestCase):
             list_cohort_cases()
         except CohortUnavailable:
             self.skipTest("Restricted voice cohort CSVs are not present in this checkout")
-        r=self.client.post("/test/",{"cohort_case":"1"},follow=True)
+        r=self.client.post(
+            "/test/", {"cohort_case": "1", "patient": self.patient.pk}, follow=True,
+        )
         self.assertEqual(r.status_code,200)
         self.assertContains(r,"Cohort ground truth")
         self.assertContains(r,"85.42%")
@@ -42,8 +44,8 @@ class CohortDemoTests(TestCase):
 
 class LiveCaptureDisabledTests(TestCase):
     def setUp(self):
-        U = get_user_model()
-        self.u = U.objects.create_user(username="livedoc", email="l@example.com", password="Pw!23456xyz")
+        self.u = make_doctor("l@example.com", password="Pw!23456xyz")
+        self.patient = make_patient(self.u, "Live Capture Patient")
         self.client.force_login(self.u)
 
     def test_recorder_and_upload_are_absent(self):
@@ -56,6 +58,8 @@ class LiveCaptureDisabledTests(TestCase):
     def test_live_post_is_refused(self):
         from django.core.files.uploadedfile import SimpleUploadedFile
         wav = SimpleUploadedFile("a.wav", b"RIFF0000WAVEfmt ", content_type="audio/wav")
-        r = self.client.post("/test/", {"voice_sample": wav})
+        r = self.client.post(
+            "/test/", {"voice_sample": wav, "patient": self.patient.pk},
+        )
         self.assertEqual(VoiceScreening.objects.count(), 0)
         self.assertContains(r, "Live voice capture is disabled")

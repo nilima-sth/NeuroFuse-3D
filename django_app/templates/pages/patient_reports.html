@@ -7,7 +7,7 @@
 <header class="nf-page-section-intro">
   <p class="nf-eyebrow">Your clinical evidence</p>
   <h1>Reports and screening results</h1>
-  <p>MRI and voice outputs are shown as separate model evidence. Your clinician controls the final interpretation.</p>
+  <p>Only model evidence reviewed and released by your clinician appears here. Your clinician controls the final interpretation.</p>
 </header>
 
 {% if patient %}
@@ -44,7 +44,7 @@
           <div class="nf-list-sub">{{ case.scan_reference }} · {{ case.scan_date|date:"j M Y" }}</div>
           {% if case.probabilities %}<div class="nf-list-note">Probabilities: {% for label, value in case.probabilities.items %}{{ label|cut:"_" }} {{ value|floatformat:3 }}{% if not forloop.last %}, {% endif %}{% endfor %}</div>{% endif %}
         </div>
-        <a class="nf-table-open" href="{% url 'mri_case_detail' case.id %}">Open</a>
+        <span class="nf-status">Clinician reviewed</span>
       </li>
       {% endfor %}
     </ul>

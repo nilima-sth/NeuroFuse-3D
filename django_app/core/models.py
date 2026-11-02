@@ -696,6 +696,11 @@ class ModelRun(models.Model):
         COMPLETE = "complete", "Complete"
         FAILED = "failed", "Failed"
 
+    class PatientReviewStatus(models.TextChoices):
+        PENDING = "pending", "Awaiting clinician review"
+        RELEASED = "released", "Released to patient"
+        WITHHELD = "withheld", "Withheld from patient"
+
     evaluation_case = models.ForeignKey(
         EvaluationCase, on_delete=models.SET_NULL, null=True, blank=True, related_name="model_runs",
     )
@@ -724,6 +729,20 @@ class ModelRun(models.Model):
     )
     started_at = models.DateTimeField(null=True, blank=True)
     finished_at = models.DateTimeField(null=True, blank=True)
+    patient_review_status = models.CharField(
+        max_length=20,
+        choices=PatientReviewStatus.choices,
+        default=PatientReviewStatus.PENDING,
+    )
+    patient_reviewed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="patient_reviewed_model_runs",
+    )
+    patient_reviewed_at = models.DateTimeField(null=True, blank=True)
+    patient_review_note = models.TextField(blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -731,7 +750,15 @@ class ModelRun(models.Model):
         indexes = [
             models.Index(fields=["patient", "modality", "-created_at"]),
             models.Index(fields=["status", "modality"]),
+            models.Index(fields=["patient_review_status", "-created_at"]),
         ]
+
+    @property
+    def is_released_to_patient(self):
+        return (
+            self.status == self.Status.COMPLETE
+            and self.patient_review_status == self.PatientReviewStatus.RELEASED
+        )
 
 
 class ClinicalReview(models.Model):
