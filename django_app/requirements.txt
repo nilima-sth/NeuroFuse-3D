@@ -1,0 +1,3 @@
+# Django application dependency entry point.
+# Run from the repository root: python -m pip install -r django_app/requirements.txt
+-r ../requirements-django.txt

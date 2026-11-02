@@ -1,0 +1,164 @@
+{% extends "base_nf.html" %}
+
+{% comment %}
+  Ported from the wellness pane of NeuroFuse3D/dashboard-lite.html.
+
+  Two deliberate departures from that design, both because it was drawn
+  against data this app does not store:
+
+  * Hydration is logged in GLASSES, not litres. WellnessEntry.hydration_glasses
+    is a small integer; the design's "Hydration (L)" with a value of 1.8 has no
+    field behind it.
+  * Mood is five NAMED STATES (calm / focused / tired / anxious / energetic),
+    not a five-point sad-to-happy scale. They are qualitative, so ordering them
+    on a scale would misrepresent them - "anxious" is not one notch better than
+    "tired". Each keeps an emoji for recognisability, but the value posted is
+    the real choice.
+{% endcomment %}
+
+{% block title %}Wellness · NeuroFuse-3D{% endblock %}
+{% block page_title %}Wellness{% endblock %}
+
+{% block content %}
+<div class="nf-grid" style="grid-template-columns:minmax(0,1.1fr) minmax(0,1fr); align-items:start;">
+
+  <section class="nf-card">
+    <h2 class="nf-card-title">Today&rsquo;s wellness log</h2>
+
+    <form method="post" novalidate>
+      {% csrf_token %}
+
+      {% if wellness_form.non_field_errors %}
+      <div class="nf-flash nf-flash--error">{{ wellness_form.non_field_errors|join:" " }}</div>
+      {% endif %}
+
+      <div class="nf-field">
+        <span class="nf-label">Mood</span>
+        <div class="nf-mood">
+          {% for value, label in wellness_form.fields.mood.choices %}
+          <label class="nf-mood-option">
+            <input type="radio" name="mood" value="{{ value }}"
+                   {% if wellness_form.mood.value == value %}checked{% endif %}>
+            <span class="nf-mood-face" data-mood="{{ value }}" title="{{ label }}"></span>
+            <span class="nf-mood-label">{{ label }}</span>
+          </label>
+          {% endfor %}
+        </div>
+        {% for e in wellness_form.mood.errors %}<p class="nf-err">{{ e }}</p>{% endfor %}
+      </div>
+
+      <div class="nf-field-row">
+        <div class="nf-field">
+          <label class="nf-label" for="{{ wellness_form.sleep_hours.id_for_label }}">Sleep (hrs)</label>
+          {{ wellness_form.sleep_hours }}
+          {% for e in wellness_form.sleep_hours.errors %}<p class="nf-err">{{ e }}</p>{% endfor %}
+        </div>
+        <div class="nf-field">
+          <label class="nf-label" for="{{ wellness_form.hydration_glasses.id_for_label }}">Hydration (glasses)</label>
+          {{ wellness_form.hydration_glasses }}
+          {% for e in wellness_form.hydration_glasses.errors %}<p class="nf-err">{{ e }}</p>{% endfor %}
+        </div>
+        <div class="nf-field">
+          <label class="nf-label" for="{{ wellness_form.walk_minutes.id_for_label }}">Walk (min)</label>
+          {{ wellness_form.walk_minutes }}
+          {% for e in wellness_form.walk_minutes.errors %}<p class="nf-err">{{ e }}</p>{% endfor %}
+        </div>
+      </div>
+
+      <div class="nf-field-row">
+        <div class="nf-field">
+          <label class="nf-label" for="{{ wellness_form.entry_date.id_for_label }}">Date</label>
+          {{ wellness_form.entry_date }}
+          {% for e in wellness_form.entry_date.errors %}<p class="nf-err">{{ e }}</p>{% endfor %}
+        </div>
+        <div class="nf-field">
+          <label class="nf-label" for="{{ wellness_form.wellness_score.id_for_label }}">Overall score (0&ndash;100)</label>
+          {{ wellness_form.wellness_score }}
+          {% for e in wellness_form.wellness_score.errors %}<p class="nf-err">{{ e }}</p>{% endfor %}
+        </div>
+      </div>
+
+      <div class="nf-field">
+        <label class="nf-label" for="{{ wellness_form.notes.id_for_label }}">Notes</label>
+        {{ wellness_form.notes }}
+      </div>
+
+      <button type="submit" class="nf-btn"><i class="fas fa-check"></i>Save check-in</button>
+    </form>
+  </section>
+
+  <div style="display:grid; gap:14px;">
+    <section class="nf-card">
+      <h2 class="nf-card-title">At a glance</h2>
+      {% if latest_entry %}
+      <div class="nf-stat-row">
+        <div class="nf-stat">
+          <span class="nf-stat-value">{{ average_score|default:"&ndash;" }}</span>
+          <span class="nf-stat-label">Avg score</span>
+        </div>
+        <div class="nf-stat">
+          <span class="nf-stat-value">{{ avg_sleep|default:"&ndash;" }}</span>
+          <span class="nf-stat-label">Avg sleep (hrs)</span>
+        </div>
+        <div class="nf-stat">
+          <span class="nf-stat-value">{{ avg_hydration|default:"&ndash;" }}</span>
+          <span class="nf-stat-label">Avg glasses</span>
+        </div>
+        <div class="nf-stat">
+          <span class="nf-stat-value">{{ avg_walk|default:"&ndash;" }}</span>
+          <span class="nf-stat-label">Avg walk (min)</span>
+        </div>
+      </div>
+      <p class="nf-meta">Across {{ entry_count }} check-in{{ entry_count|pluralize }}. Latest mood:
+        <strong>{{ latest_entry.get_mood_display }}</strong> on {{ latest_entry.entry_date }}.</p>
+      {% else %}
+      <p class="nf-empty">No check-ins yet. Save one and your averages appear here.</p>
+      {% endif %}
+    </section>
+
+    <section class="nf-card">
+      <h2 class="nf-card-title">Score trend</h2>
+      {% if trend %}
+      <div class="nf-trend" role="img"
+           aria-label="Wellness score for the last {{ trend|length }} check-ins.">
+        {% for point in trend %}
+        <div class="nf-trend-bar" style="height:{{ point.height }}%"
+             title="{{ point.date }} &middot; {{ point.score }}/100 &middot; {{ point.mood }}"></div>
+        {% endfor %}
+      </div>
+      <p class="nf-meta">Oldest to newest, last {{ trend|length }} check-in{{ trend|length|pluralize }}.</p>
+      {% else %}
+      <p class="nf-empty">Not enough data to draw a trend yet.</p>
+      {% endif %}
+    </section>
+  </div>
+</div>
+
+<section class="nf-card" style="margin-top:14px;">
+  <h2 class="nf-card-title">Recent check-ins</h2>
+  {% if history %}
+  <div class="nf-scroll-x">
+    <table class="nf-table">
+      <thead>
+        <tr><th>Date</th><th>Mood</th><th>Sleep</th><th>Hydration</th><th>Walk</th><th>Score</th><th>Notes</th></tr>
+      </thead>
+      <tbody>
+        {% for entry in history %}
+        <tr>
+          <td>{{ entry.entry_date }}</td>
+          <td>{{ entry.get_mood_display }}</td>
+          <td>{{ entry.sleep_hours }} hrs</td>
+          <td>{{ entry.hydration_glasses }} glass{{ entry.hydration_glasses|pluralize:"es" }}</td>
+          <td>{{ entry.walk_minutes }} min</td>
+          <td><strong>{{ entry.wellness_score }}</strong></td>
+          <td>{{ entry.notes|default:"&mdash;" }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="nf-empty">Your check-in history will appear here.</p>
+  {% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,108 @@
+{% extends "base_nf.html" %}
+{% load static %}
+
+{% block title %}{{ game.name }} &middot; NeuroFuse-3D{% endblock %}
+{% block page_title %}Cognitive Games{% endblock %}
+
+{% block page_actions %}
+<a href="{% url 'games' %}" class="nf-btn nf-btn--ghost"><i class="fas fa-arrow-left" aria-hidden="true"></i> All games</a>
+{% endblock %}
+
+{% block content %}
+<div class="nf-game-play" data-games-root data-save-url="{% url 'save_game_result' %}" data-game-type="{{ game_type }}">
+  <header class="nf-game-header">
+    <span class="nf-game-header__icon"><i class="fas {{ game.icon }}" aria-hidden="true"></i></span>
+    <div>
+      <p class="nf-eyebrow">Cognitive exercise</p>
+      <h1>{{ game.name }}</h1>
+      <p>{{ game.description }}</p>
+    </div>
+  </header>
+
+  <nav class="nf-game-switcher" aria-label="Choose a cognitive game">
+    <a href="{% url 'game_play' %}?game=matching"{% if game_type == 'matching' %} class="is-active" aria-current="page"{% endif %}><i class="fas fa-clone" aria-hidden="true"></i> Match</a>
+    <a href="{% url 'game_play' %}?game=sequence"{% if game_type == 'sequence' %} class="is-active" aria-current="page"{% endif %}><i class="fas fa-list-ol" aria-hidden="true"></i> Sequence</a>
+    <a href="{% url 'game_play' %}?game=word_recall"{% if game_type == 'word_recall' %} class="is-active" aria-current="page"{% endif %}><i class="fas fa-spell-check" aria-hidden="true"></i> Words</a>
+  </nav>
+
+  <section class="nf-game-stage" aria-labelledby="game-stage-title">
+    <div class="nf-game-stage__top">
+      <div>
+        <p class="nf-eyebrow">Current round</p>
+        <h2 id="game-stage-title">{{ game.name }}</h2>
+      </div>
+      <span class="nf-game-save-status" data-save-status aria-live="polite">Ready</span>
+    </div>
+
+    {% if game_type == 'matching' %}
+    <div class="nf-game-hud" aria-label="Round progress">
+      <div><span>Pairs</span><strong data-match-pairs>0 / 8</strong></div>
+      <div><span>Turns</span><strong data-match-turns>0</strong></div>
+      <div class="nf-game-hud__progress"><span>Progress</span><div class="nf-game-progress"><span data-match-progress></span></div></div>
+    </div>
+    <p class="nf-game-instruction">Select two cards. Matching symbols remain visible until all eight pairs are found.</p>
+    <div class="nf-match-grid" data-match-grid aria-label="Memory matching board"></div>
+    <div class="nf-game-footer">
+      <p class="nf-game-status" data-match-status aria-live="polite">Find all eight pairs.</p>
+      <button type="button" class="nf-btn nf-btn--ghost" data-match-reset><i class="fas fa-rotate" aria-hidden="true"></i> New round</button>
+    </div>
+    {% endif %}
+
+    {% if game_type == 'sequence' %}
+    <div class="nf-game-settings" aria-label="Sequence length">
+      <span>Sequence length</span>
+      <div class="nf-segmented-control">
+        <button type="button" data-sequence-length="4">4</button>
+        <button type="button" class="is-active" data-sequence-length="5">5</button>
+        <button type="button" data-sequence-length="6">6</button>
+      </div>
+    </div>
+    <div class="nf-showcase">
+      <span class="nf-label">Remember this sequence</span>
+      <p class="nf-showcase-value" data-sequence-display aria-live="polite"></p>
+      <span class="nf-showcase-timer" data-sequence-countdown></span>
+    </div>
+    <form data-sequence-form>
+      <div class="nf-field">
+        <label class="nf-label" for="sequence-answer">Enter the numbers in the same order</label>
+        <input id="sequence-answer" name="sequence_answer" type="text" inputmode="numeric" autocomplete="off" disabled>
+      </div>
+      <div class="nf-game-footer">
+        <p class="nf-game-status" data-sequence-status aria-live="polite">The sequence will hide after four seconds.</p>
+        <div class="nf-game-actions">
+          <button type="submit" class="nf-btn" data-sequence-submit disabled><i class="fas fa-check" aria-hidden="true"></i> Check</button>
+          <button type="button" class="nf-btn nf-btn--ghost" data-sequence-reset><i class="fas fa-rotate" aria-hidden="true"></i> New sequence</button>
+        </div>
+      </div>
+    </form>
+    {% endif %}
+
+    {% if game_type == 'word_recall' %}
+    <div class="nf-showcase nf-showcase--words">
+      <span class="nf-label">Remember these five words</span>
+      <div class="nf-word-list" data-word-list aria-live="polite"></div>
+      <span class="nf-showcase-timer" data-word-countdown></span>
+    </div>
+    <form data-word-form>
+      <div class="nf-field">
+        <label class="nf-label" for="word-answer">Words you remember</label>
+        <textarea id="word-answer" name="word_answer" rows="3" placeholder="Enter each word separated by a comma" autocomplete="off" disabled></textarea>
+      </div>
+      <div class="nf-game-footer">
+        <p class="nf-game-status" data-word-status aria-live="polite">The words will hide after six seconds.</p>
+        <div class="nf-game-actions">
+          <button type="submit" class="nf-btn" data-word-submit disabled><i class="fas fa-check" aria-hidden="true"></i> Check</button>
+          <button type="button" class="nf-btn nf-btn--ghost" data-word-reset><i class="fas fa-rotate" aria-hidden="true"></i> New words</button>
+        </div>
+      </div>
+    </form>
+    {% endif %}
+
+    <div class="nf-game-result hidden" data-game-result aria-live="polite"></div>
+  </section>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="{% static 'core/js/dashboard_games.js' %}?v=phase2-games"></script>
+{% endblock %}

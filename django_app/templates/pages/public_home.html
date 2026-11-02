@@ -1,0 +1,82 @@
+{% load static %}<!DOCTYPE html>
+{% comment %}
+  Public landing page. Standalone rather than extending base_nf.html: the app
+  shell carries signed-in navigation and a sign-out link, neither of which
+  makes sense for a visitor who has not signed in.
+{% endcomment %}
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NeuroFuse-3D &middot; Multi-Modal Dementia Staging Platform</title>
+  <link rel="stylesheet" href="{% static 'core/vendor/inter/inter.css' %}">
+  <link rel="stylesheet" href="{% static 'core/vendor/fontawesome/css/all.min.css' %}">
+  <link rel="stylesheet" href="{% static 'core/css/neurofuse.css' %}">
+  <style>
+    .nf-landing { max-width: 940px; margin: 0 auto; padding: 48px 20px 64px; }
+    .nf-landing-head { text-align: center; margin-bottom: 36px; }
+    .nf-landing-logo {
+      display: inline-flex; align-items: center; gap: 9px;
+      color: var(--nf-primary); font-weight: 800; font-size: 20px; margin-bottom: 16px;
+    }
+    .nf-landing h1 {
+      font-size: clamp(28px, 5vw, 42px); line-height: 1.15;
+      letter-spacing: -0.02em; margin-bottom: 12px;
+    }
+    .nf-landing-sub {
+      font-size: 15px; color: var(--nf-muted); max-width: 620px;
+      margin: 0 auto 24px; line-height: 1.7;
+    }
+    .nf-cta-row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+    .nf-btn--lg { padding: 10px 22px; font-size: 13.5px; }
+  </style>
+</head>
+
+<body>
+  <div class="nf-landing">
+    <header class="nf-landing-head">
+      <div class="nf-landing-logo">
+        <i class="fas fa-brain" aria-hidden="true"></i><span>NeuroFuse-3D</span>
+      </div>
+      <h1>Early detection, better care.</h1>
+      <p class="nf-landing-sub">
+        An integrated platform for early Alzheimer&rsquo;s screening &mdash; brain MRI
+        analysis, vocal biomarkers, and cognitive score tracking, in one record.
+      </p>
+      <div class="nf-cta-row">
+        <a href="{% url 'signup' %}" class="nf-btn nf-btn--lg">Create an account</a>
+        <a href="{% url 'login' %}" class="nf-btn nf-btn--ghost nf-btn--lg">Sign in</a>
+      </div>
+    </header>
+
+    <div class="nf-grid">
+      <section class="nf-card">
+        <span class="nf-game-icon"><i class="fas fa-brain"></i></span>
+        <h2 class="nf-card-title" style="margin-top:10px;">3D MRI analysis</h2>
+        <p style="font-size:12.5px; color:var(--nf-muted); line-height:1.7;">
+          A 3D CNN and a clinical-feature model assess a T1-weighted scan across
+          three levels: Non-Demented, Early Impairment, and Moderate/Severe.
+        </p>
+      </section>
+      <section class="nf-card">
+        <span class="nf-game-icon"><i class="fas fa-microphone"></i></span>
+        <h2 class="nf-card-title" style="margin-top:10px;">Vocal biomarkers</h2>
+        <p style="font-size:12.5px; color:var(--nf-muted); line-height:1.7;">
+          A short speech sample is analysed for acoustic and language markers.
+          When a sample is too weak to judge, the model says so rather than guessing.
+        </p>
+      </section>
+      <section class="nf-card">
+        <span class="nf-game-icon"><i class="fas fa-chart-line"></i></span>
+        <h2 class="nf-card-title" style="margin-top:10px;">Tracking over time</h2>
+        <p style="font-size:12.5px; color:var(--nf-muted); line-height:1.7;">
+          Wellness check-ins, cognitive games, reminders and appointments, kept
+          together so change over time is visible.
+        </p>
+      </section>
+    </div>
+  </div>
+</body>
+
+</html>

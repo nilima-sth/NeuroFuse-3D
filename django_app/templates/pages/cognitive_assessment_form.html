@@ -1,0 +1,9 @@
+{% extends "base_nf.html" %}
+{% block title %}Cognitive assessment | NeuroFuse-3D{% endblock %}
+{% block page_title %}Add cognitive assessment{% endblock %}
+{% block content %}
+<section class="nf-form-layout">
+  <header class="nf-page-heading"><div><p class="nf-eyebrow">{{ patient.full_name }}</p><h1>Record cognitive assessment</h1><p>Store the instrument, score, date, and clinician interpretation. Do not reproduce licensed questions here.</p></div></header>
+  <section class="nf-card"><p class="nf-meta">Evaluation case {{ evaluation_case.id }} · {{ evaluation_case.get_status_display }}</p><form method="post" class="nf-form-grid" novalidate>{% csrf_token %}{% for field in form %}<div class="nf-field {% if field.name == 'interpretation' or field.name == 'notes' %}nf-field--wide{% endif %}">{{ field.label_tag }}{{ field }}{% for error in field.errors %}<div class="nf-form-error">{{ error }}</div>{% endfor %}</div>{% endfor %}<div class="nf-form-actions nf-field--wide"><button class="nf-btn" type="submit">Save assessment</button><a class="nf-btn nf-btn--ghost" href="{% url 'patient_detail' patient.id %}">Cancel</a></div></form></section>
+</section>
+{% endblock %}

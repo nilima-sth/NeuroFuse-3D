@@ -1,0 +1,81 @@
+{% extends "base_nf.html" %}
+
+{% block title %}Games &middot; NeuroFuse-3D{% endblock %}
+{% block page_title %}Cognitive Games{% endblock %}
+
+{% block page_actions %}
+<a class="nf-btn" href="{% url 'game_play' %}?game=matching"><i class="fas fa-play" aria-hidden="true"></i> Start a round</a>
+{% endblock %}
+
+{% block content %}
+<header class="nf-games-intro">
+  <div>
+    <p class="nf-eyebrow">Practice history</p>
+    <h1>Cognitive exercises</h1>
+    <p>Short, self-paced activities for attention and recall. Scores are practice indicators, not diagnostic results.</p>
+  </div>
+  <div class="nf-games-summary" aria-label="Game activity summary">
+    <div><span>Rounds</span><strong>{{ total_plays }}</strong></div>
+    <div><span>Best score</span><strong>{% if overall_best is not None %}{{ overall_best }}{% else %}&ndash;{% endif %}</strong></div>
+    <div><span>Activities</span><strong>{{ games_list|length }}</strong></div>
+  </div>
+</header>
+
+<div class="nf-game-catalogue">
+  {% for game in games_list %}
+  <article class="nf-game-card nf-game-card--{{ game.id }}">
+    <div class="nf-game-card__header">
+      <span class="nf-game-icon"><i class="fas {{ game.icon }}" aria-hidden="true"></i></span>
+      <div>
+        <h2>{{ game.name }}</h2>
+        <p>{{ game.description }}</p>
+      </div>
+    </div>
+
+    <dl class="nf-game-card__stats">
+      <div><dt>Best</dt><dd>{% if game.best is not None %}{{ game.best }}{% else %}&ndash;{% endif %}</dd></div>
+      <div><dt>Average</dt><dd>{% if game.average is not None %}{{ game.average }}{% else %}&ndash;{% endif %}</dd></div>
+      <div><dt>Rounds</dt><dd>{{ game.plays }}</dd></div>
+      <div><dt>Completed</dt><dd>{{ game.wins }}</dd></div>
+    </dl>
+
+    <div class="nf-game-card__footer">
+      <span>{% if game.last_played %}Last played {{ game.last_played|date:"M j, Y" }}{% else %}No rounds recorded{% endif %}</span>
+      <a class="nf-btn" href="{% url 'game_play' %}?game={{ game.id }}"><i class="fas fa-play" aria-hidden="true"></i> {% if game.plays %}Play again{% else %}Start{% endif %}</a>
+    </div>
+  </article>
+  {% endfor %}
+</div>
+
+<section class="nf-game-history">
+  <div class="nf-game-history__header">
+    <div>
+      <p class="nf-eyebrow">Recorded activity</p>
+      <h2>Recent rounds</h2>
+    </div>
+  </div>
+  {% if recent_results %}
+  <div class="nf-scroll-x">
+    <table class="nf-table">
+      <thead><tr><th>When</th><th>Game</th><th>Challenge</th><th>Result</th><th>Score</th></tr></thead>
+      <tbody>
+        {% for result in recent_results %}
+        <tr>
+          <td>{{ result.created_at|date:"M j, H:i" }}</td>
+          <td>{{ result.get_game_type_display }}</td>
+          <td>{{ result.challenge|truncatechars:48 }}</td>
+          <td>
+            {% if result.is_successful %}<span class="nf-badge nf-badge--none">Completed</span>
+            {% else %}<span class="nf-badge nf-badge--pending">Practiced</span>{% endif %}
+          </td>
+          <td><strong>{{ result.score }}</strong></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="nf-empty">Complete a round and the result will appear here.</p>
+  {% endif %}
+</section>
+{% endblock %}

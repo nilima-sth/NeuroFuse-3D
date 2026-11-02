@@ -1,0 +1,25 @@
+{% extends "base_nf.html" %}
+
+{% block title %}New report · NeuroFuse-3D{% endblock %}
+{% block page_title %}Draft report{% endblock %}
+
+{% block content %}
+<section class="nf-card nf-form-shell">
+  <p class="nf-meta">Patient: <strong>{{ patient.full_name }}</strong>. Model outputs are evidence for review; this report records the clinician's interpretation.</p>
+  <form method="post" novalidate>
+    {% csrf_token %}
+    {% for field in form %}
+      <div class="nf-field">
+        {{ field.label_tag }}
+        {{ field }}
+        {% if field.help_text %}<small class="nf-help">{{ field.help_text }}</small>{% endif %}
+        {% for error in field.errors %}<div class="nf-form-error">{{ error }}</div>{% endfor %}
+      </div>
+    {% endfor %}
+    <div class="nf-form-actions">
+      <button class="nf-btn" type="submit">Save draft</button>
+      <a class="nf-btn nf-btn--ghost" href="{% url 'patient_detail' patient.id %}">Cancel</a>
+    </div>
+  </form>
+</section>
+{% endblock %}

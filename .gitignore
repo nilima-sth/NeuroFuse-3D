@@ -1,5 +1,6 @@
 # Python
 .venv/
+.venv-django/
 venv/
 __pycache__/
 *.py[cod]
@@ -36,6 +37,45 @@ data/manifests/*
 *.pt
 *.pth
 *.ckpt
+*.pkl
+*.joblib
+*.onnx
+*.h5
+*.hdf5
+ml/mri/final_models/
+ml/voice/artifacts/
+ml/voice/xgb_fusion_model.json
+
+# Django local state and research inputs
+django_app/media/
+django_app/staticfiles/
+django_app/*.sqlite3
+django_app/*.sqlite
+django_app/*.db
+django_app/local_settings.py
+ADReSS-IS2020-data/
+voice_features_dataset/
+aligned_clinical_features.csv
+*.dcm
+*.wav
+*.mp3
+*.flac
+*.sql
+*.dump
+
+# Key material and local runtime outputs
+.envrc
+.secrets/
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+.run-logs/
+*.egg-info/
+.coverage
+htmlcov/
 
 # Environment / secrets
 .env

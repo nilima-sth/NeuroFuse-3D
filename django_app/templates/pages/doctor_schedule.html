@@ -1,0 +1,73 @@
+{% extends "base_nf.html" %}
+{% load static %}
+
+{% comment %}
+  New in the port: the clinician's own day. Appointment.doctor has existed
+  since the doctor-directory work, but nothing surfaced it until now.
+{% endcomment %}
+
+{% block title %}Schedule · NeuroFuse-3D{% endblock %}
+{% block page_title %}My Schedule{% endblock %}
+
+{% block content %}
+<div class="nf-page-section-intro"><p class="nf-eyebrow">Clinical calendar</p><h1>Schedule</h1><p>Review upcoming visits, update their status, and keep follow-up work visible alongside the clinical record.</p></div>
+<section class="nf-card nf-schedule-surface" style="margin-bottom:14px;">
+  <h2 class="nf-card-title">{{ upcoming_count }} upcoming appointment{{ upcoming_count|pluralize }}</h2>
+
+  {% if days %}
+  {% for day, appointments in days %}
+  <div style="margin-bottom:16px;">
+    <div class="nf-day-head">
+      {{ day|date:"l, M j, Y" }}{% if day == today %} <span class="nf-badge nf-badge--early">Today</span>{% endif %}
+    </div>
+    <ul class="nf-list">
+      {% for appointment in appointments %}
+      <li class="nf-list-item">
+        <span class="nf-list-icon"><i class="fas fa-user"></i></span>
+        <div style="flex:1; min-width:0;">
+          <div class="nf-list-title">{{ appointment.patient_name }}</div>
+          <div class="nf-list-sub">
+            {{ appointment.appointment_time }} &middot; {{ appointment.get_time_window_display }}
+            &middot; {{ appointment.email }}
+          </div>
+          {% if appointment.notes %}<div class="nf-list-note">{{ appointment.notes }}</div>{% endif %}
+        </div>
+        <form method="post" action="{% url 'appointment_status_update' appointment.id %}" class="nf-inline-form">
+          {% csrf_token %}
+          <label class="nf-sr" for="status-{{ appointment.id }}">Appointment status</label>
+          <select id="status-{{ appointment.id }}" name="status" class="nf-compact-select">
+            {% for value, label in appointment_status_choices %}
+            <option value="{{ value }}"{% if appointment.status == value %} selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+          <button class="nf-icon-btn" type="submit" title="Save appointment status">
+            <i class="fas fa-check" aria-hidden="true"></i><span class="nf-sr">Save</span>
+          </button>
+        </form>
+      </li>
+      {% endfor %}
+    </ul>
+  </div>
+  {% endfor %}
+  {% else %}
+  <div class="nf-illustrated-empty"><img src="{% static 'core/images/illustrations/schedule.svg' %}" alt=""><h2>No appointments booked</h2><p>Your upcoming clinical appointments will be organized here by date.</p></div>
+  {% endif %}
+</section>
+
+{% if past %}
+<section class="nf-card">
+  <h2 class="nf-card-title">Recent</h2>
+  <ul class="nf-list">
+    {% for appointment in past %}
+    <li class="nf-list-item nf-list-item--done">
+      <span class="nf-list-icon"><i class="fas fa-clock-rotate-left"></i></span>
+      <div style="min-width:0;">
+        <div class="nf-list-title">{{ appointment.patient_name }}</div>
+        <div class="nf-list-sub">{{ appointment.appointment_date }}</div>
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+{% endblock %}

@@ -6,5 +6,6 @@ monai
 tqdm
 PyYAML
 pandas
+scikit-learn
 pytest
 hd-bet

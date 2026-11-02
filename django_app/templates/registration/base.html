@@ -1,0 +1,28 @@
+{% load static %}<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Account recovery{% endblock %} · NeuroFuse-3D</title>
+  <link rel="stylesheet" href="{% static 'core/vendor/inter/inter.css' %}">
+  <link rel="stylesheet" href="{% static 'core/vendor/fontawesome/css/all.min.css' %}">
+  <link rel="stylesheet" href="{% static 'core/css/neurofuse.css' %}">
+  <style>
+    body { min-height:100vh; display:grid; place-items:center; padding:24px; background:#f4f7f8; }
+    .auth-panel { width:min(100%, 430px); background:#fff; border:1px solid #dce3e6; border-radius:8px; padding:28px; }
+    .auth-brand { display:flex; gap:9px; align-items:center; color:#175d59; font-weight:750; margin-bottom:24px; }
+    .auth-panel h1 { font-size:20px; margin:0 0 8px; }
+    .auth-panel p { color:#5f6b73; font-size:13px; line-height:1.6; }
+    .auth-panel label { display:block; font-size:12px; font-weight:650; margin:16px 0 5px; }
+    .auth-panel input { width:100%; padding:10px 12px; border:1px solid #cbd5da; border-radius:5px; }
+    .auth-actions { display:flex; gap:10px; align-items:center; margin-top:20px; }
+    .errorlist { color:#a61b1b; font-size:12px; padding-left:18px; }
+  </style>
+</head>
+<body>
+  <main class="auth-panel">
+    <a class="auth-brand" href="{% url 'home' %}"><i class="fas fa-brain"></i>NeuroFuse-3D</a>
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

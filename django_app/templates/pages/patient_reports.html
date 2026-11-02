@@ -1,0 +1,94 @@
+{% extends "base_nf.html" %}
+
+{% block title %}Reports · NeuroFuse-3D{% endblock %}
+{% block page_title %}Reports{% endblock %}
+
+{% block content %}
+<header class="nf-page-section-intro">
+  <p class="nf-eyebrow">Your clinical evidence</p>
+  <h1>Reports and screening results</h1>
+  <p>Only model evidence reviewed and released by your clinician appears here. Your clinician controls the final interpretation.</p>
+</header>
+
+{% if patient %}
+<section class="nf-card">
+  <div class="nf-card-heading">
+    <div>
+      <p class="nf-eyebrow">Patient record</p>
+      <h2>{{ patient.full_name }}</h2>
+    </div>
+    <span class="nf-meta">Clinician: {{ patient.doctor.get_full_name|default:patient.doctor.username }}</span>
+  </div>
+  <dl class="nf-detail-list">
+    <dt>Assessment status</dt><dd>{{ patient.get_stage_display }}</dd>
+    <dt>Last visit</dt><dd>{{ patient.last_visit|date:"j M Y"|default:"Not recorded" }}</dd>
+  </dl>
+</section>
+{% else %}
+<section class="nf-card">
+  <h2>No linked patient record</h2>
+  <p class="nf-empty">Ask your clinician to link your account to a patient record so clinical screening results can appear here.</p>
+</section>
+{% endif %}
+
+<div class="nf-dashboard-grid">
+  <section class="nf-card">
+    <div class="nf-card-heading"><h2>MRI screening</h2><span class="nf-label">Stream 1</span></div>
+    {% if mri_cases %}
+    <ul class="nf-list">
+      {% for case in mri_cases %}
+      <li class="nf-list-item">
+        <span class="nf-list-icon"><i class="fas fa-file-medical" aria-hidden="true"></i></span>
+        <div style="flex:1; min-width:0;">
+          <div class="nf-list-title">{{ case.get_assessment_level_display|default:case.get_status_display }}</div>
+          <div class="nf-list-sub">{{ case.scan_reference }} · {{ case.scan_date|date:"j M Y" }}</div>
+          {% if case.probabilities %}<div class="nf-list-note">Probabilities: {% for label, value in case.probabilities.items %}{{ label|cut:"_" }} {{ value|floatformat:3 }}{% if not forloop.last %}, {% endif %}{% endfor %}</div>{% endif %}
+        </div>
+        <span class="nf-status">Clinician reviewed</span>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="nf-empty">No completed MRI screening result has been shared with this patient record yet.</p>
+    {% endif %}
+  </section>
+
+  <section class="nf-card">
+    <div class="nf-card-heading"><h2>Voice screening</h2><span class="nf-label">Stream 2</span></div>
+    {% if voice_screenings %}
+    <ul class="nf-list">
+      {% for screening in voice_screenings %}
+      <li class="nf-list-item">
+        <span class="nf-list-icon"><i class="fas fa-microphone" aria-hidden="true"></i></span>
+        <div style="flex:1; min-width:0;">
+          <div class="nf-list-title">{{ screening.get_outcome_display }}</div>
+          <div class="nf-list-sub">{{ screening.created_at|date:"j M Y" }} · {{ screening.probability|floatformat:1 }}% probability</div>
+          <div class="nf-list-note">Reliability {{ screening.reliability_score|floatformat:2 }} · Feature coverage {{ screening.feature_coverage|floatformat:0 }}% · Transcript {{ screening.transcript_word_count }} words</div>
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="nf-empty">No voice screening result has been shared with this patient record yet.</p>
+    {% endif %}
+  </section>
+</div>
+
+<section class="nf-card">
+  <div class="nf-card-heading"><h2>Clinician reports</h2><span class="nf-label">Signed only</span></div>
+  {% if reports %}
+  <div class="nf-table-wrap">
+    <table class="nf-table">
+      <thead><tr><th>Updated</th><th>Type</th><th>Clinician</th><th>Status</th></tr></thead>
+      <tbody>
+        {% for report in reports %}
+        <tr><td>{{ report.updated_at|date:"j M Y" }}</td><td>{{ report.report_type }}</td><td>{{ report.clinician.get_full_name|default:report.clinician.username }}</td><td>{{ report.get_status_display }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="nf-empty">No signed clinician report is available yet.</p>
+  {% endif %}
+</section>
+{% endblock %}
