@@ -17,8 +17,7 @@
   <div>
     <p class="nf-eyebrow">Patient record</p>
     <h1>{{ patient.full_name }}</h1>
-    <p class="nf-meta">Patient ID {{ patient.id }} · {% if patient.age %}{{ patient.age }} years{% endif %}{% if
-      patient.date_of_birth %} · DOB {{ patient.date_of_birth|date:"j M Y" }}{% endif %} · {{ patient.get_sex_display }}
+    <p class="nf-meta">Patient ID {{ patient.id }} · {% if patient.age %}{{ patient.age }} years{% endif %}{% if patient.date_of_birth %} · DOB {{ patient.date_of_birth|date:"j M Y" }}{% endif %} · {{ patient.get_sex_display }}
     </p>
   </div>
   <div class="nf-patient-header__meta">
@@ -33,9 +32,7 @@
     <div>
       <p class="nf-eyebrow">Demographics &amp; clinical snapshot</p>
       <h2>{{ clinical_snapshot.available_count }}/{{ clinical_snapshot.total_fields }} clinical inputs on file</h2>
-    </div>{% if clinical_snapshot.latest_snapshot %}<span class="nf-meta">Recorded {{
-      clinical_snapshot.latest_snapshot.recorded_date|date:"j M Y" }}{% if
-      clinical_snapshot.latest_snapshot.source_dataset %} · {{ clinical_snapshot.latest_snapshot.source_dataset }}
+    </div>{% if clinical_snapshot.latest_snapshot %}<span class="nf-meta">Recorded {{ clinical_snapshot.latest_snapshot.recorded_date|date:"j M Y" }}{% if clinical_snapshot.latest_snapshot.source_dataset %} · {{ clinical_snapshot.latest_snapshot.source_dataset }}
       import{% endif %}</span>{% endif %}
   </div>
   {% if clinical_snapshot.rows %}
@@ -73,12 +70,9 @@
       {% if latest_case %}
       <div class="nf-summary-grid">
         <div><span class="nf-label">Status</span><strong>{{ latest_case.get_status_display }}</strong></div>
-        <div><span class="nf-label">Opened</span><strong>{{ latest_case.opened_at|date:"j M Y"|default:"Not opened"
-            }}</strong></div>
-        <div><span class="nf-label">Clinician</span><strong>{{
-            latest_case.primary_clinician.get_full_name|default:latest_case.primary_clinician.username }}</strong></div>
-        <div><span class="nf-label">Review</span><strong>{% if latest_case.clinical_review.status == 'final'
-            %}Reviewed{% else %}Draft / pending{% endif %}</strong></div>
+        <div><span class="nf-label">Opened</span><strong>{{ latest_case.opened_at|date:"j M Y"|default:"Not opened" }}</strong></div>
+        <div><span class="nf-label">Clinician</span><strong>{{ latest_case.primary_clinician.get_full_name|default:latest_case.primary_clinician.username }}</strong></div>
+        <div><span class="nf-label">Review</span><strong>{% if latest_case.clinical_review.status == 'final' %}Reviewed{% else %}Draft / pending{% endif %}</strong></div>
       </div>
       {% else %}
       <div class="nf-empty-state">
@@ -99,30 +93,21 @@
         evidence board</a>{% endif %}
     </section>
     <div class="nf-evidence-grid">
-      <article class="nf-evidence-card nf-evidence-card--cognition"><span class="nf-label">Cognition</span>{% if
-        latest_case.cognitive_assessments.first %}<h3>{{ latest_case.cognitive_assessments.first.assessment_name }}</h3>
-        <strong>{% if latest_case.cognitive_assessments.first.total_score != None %}{{
-          latest_case.cognitive_assessments.first.total_score }}{% else %}Score not recorded{% endif %}{% if
-          latest_case.cognitive_assessments.first.maximum_score %} / {{
-          latest_case.cognitive_assessments.first.maximum_score }}{% endif %}</strong>
+      <article class="nf-evidence-card nf-evidence-card--cognition"><span class="nf-label">Cognition</span>{% if latest_case.cognitive_assessments.first %}<h3>{{ latest_case.cognitive_assessments.first.assessment_name }}</h3>
+        <strong>{% if latest_case.cognitive_assessments.first.total_score != None %}{{ latest_case.cognitive_assessments.first.total_score }}{% else %}Score not recorded{% endif %}{% if latest_case.cognitive_assessments.first.maximum_score %} / {{ latest_case.cognitive_assessments.first.maximum_score }}{% endif %}</strong>
         <p>{{ latest_case.cognitive_assessments.first.assessment_date|date:"j M Y" }}</p>{% else %}<h3>Not recorded</h3>
         <p>Add a cognitive assessment to anchor the case.</p>{% endif %}
       </article>
-      <article class="nf-evidence-card nf-evidence-card--function"><span class="nf-label">Function</span>{% if
-        latest_case.functional_assessments.first %}<h3>Functional observations</h3><strong>{{
-          latest_case.functional_assessments.count }}</strong>
+      <article class="nf-evidence-card nf-evidence-card--function"><span class="nf-label">Function</span>{% if latest_case.functional_assessments.first %}<h3>Functional observations</h3><strong>{{ latest_case.functional_assessments.count }}</strong>
         <p>Recorded domains</p>{% else %}<h3>Not recorded</h3>
         <p>Functional change remains separate from model output.</p>{% endif %}
       </article>
-      <article class="nf-evidence-card nf-evidence-card--mri"><span class="nf-label">MRI</span>{% if mri_cases %}<h3>{{
-          mri_cases.0.get_assessment_level_display|default:mri_cases.0.get_status_display }}</h3><strong>{{
-          mri_cases.0.scan_date|date:"j M Y" }}</strong>
+      <article class="nf-evidence-card nf-evidence-card--mri"><span class="nf-label">MRI</span>{% if mri_cases %}<h3>{{ mri_cases.0.get_assessment_level_display|default:mri_cases.0.get_status_display }}</h3><strong>{{ mri_cases.0.scan_date|date:"j M Y" }}</strong>
         <p>Model classification</p>{% else %}<h3>Not recorded</h3>
         <p>No MRI study is linked to this patient.</p>{% endif %}
       </article>
       {% if voice_enabled %}<article class="nf-evidence-card nf-evidence-card--voice"><span
-          class="nf-label">Voice</span>{% if screenings %}<h3>{{ screenings.0.get_outcome_display }}</h3><strong>{{
-          screenings.0.created_at|date:"j M Y" }}</strong>
+          class="nf-label">Voice</span>{% if screenings %}<h3>{{ screenings.0.get_outcome_display }}</h3><strong>{{ screenings.0.created_at|date:"j M Y" }}</strong>
         <p>Reliability {{ screenings.0.reliability_score|floatformat:2 }}</p>{% else %}<h3>Not recorded</h3>
         <p>No voice assessment is linked to this patient.</p>{% endif %}
       </article>{% endif %}
@@ -135,8 +120,7 @@
       </div>{% if not full_timeline %}<a class="nf-btn nf-btn--ghost"
         href="{% url 'patient_timeline' patient.id %}">View full timeline</a>{% endif %}
     </section>
-    {% if full_timeline %}<nav class="nf-filter-nav" aria-label="Timeline filters">{% for value,label in
-      timeline_filters %}<a class="{% if timeline_filter == value %}is-active{% endif %}"
+    {% if full_timeline %}<nav class="nf-filter-nav" aria-label="Timeline filters">{% for value,label in timeline_filters %}<a class="{% if timeline_filter == value %}is-active{% endif %}"
         href="?timeline={{ value }}">{{ label }}</a>{% endfor %}</nav>{% endif %}
     <section class="nf-card">
       {% if timeline_display %}<div class="nf-timeline">{% for event in timeline_display %}<article
@@ -259,8 +243,7 @@
         <h2>Follow-up</h2><a href="{% url 'appointments' %}">Schedule</a>
       </div>{% if appointments %}<ul class="nf-list">{% for appointment in appointments|slice:":3" %}<li
           class="nf-list-item">
-          <div><strong>{{ appointment.appointment_date|date:"j M Y" }}</strong><span class="nf-list-sub">{{
-              appointment.get_time_window_display }} · {{ appointment.get_status_display }}</span></div>
+          <div><strong>{{ appointment.appointment_date|date:"j M Y" }}</strong><span class="nf-list-sub">{{ appointment.get_time_window_display }} · {{ appointment.get_status_display }}</span></div>
         </li>{% endfor %}</ul>{% else %}<p class="nf-empty">No upcoming appointments.</p>{% endif %}
     </section>
     <section id="notes" class="nf-card">
