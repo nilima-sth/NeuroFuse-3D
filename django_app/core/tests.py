@@ -109,7 +109,7 @@ class AuthenticatedWorkspaceTests(TestCase):
         self.assertNotContains(response, reverse("patient_list"))
 
     def test_dashboard_and_private_pages_render(self):
-        for name in ["dashboard", "appointments", "wellness", "mri_analysis"]:
+        for name in ["dashboard", "appointments", "wellness"]:
             with self.subTest(name=name):
                 response = self.client.get(reverse(name))
                 self.assertEqual(response.status_code, 200)
@@ -663,6 +663,10 @@ class MRIPredictionIntegrationTests(TestCase):
 
     def setUp(self):
         self.user = User.objects.create_user(username="caregiver", password="StrongPass123")
+        self.user.profile.role = UserProfile.Role.DOCTOR
+        self.user.profile.approved = True
+        self.user.profile.save(update_fields=["role", "approved"])
+        self.patient = Patient.objects.create(doctor=self.user, full_name="Synthetic MRI patient")
         self.client.login(username="caregiver", password="StrongPass123")
 
     @staticmethod
@@ -684,6 +688,7 @@ class MRIPredictionIntegrationTests(TestCase):
         response = self.client.post(
             reverse("mri_analysis"),
             {
+                "patient": self.patient.pk,
                 "scan_reference": "TEST-MRI-001",
                 "scan_date": "2026-03-30",
                 "scan_file": self._synthetic_nii_file(),
@@ -703,6 +708,7 @@ class MRIPredictionIntegrationTests(TestCase):
             self.client.post(
                 reverse("mri_analysis"),
                 {
+                    "patient": self.patient.pk,
                     "scan_reference": "TEST-MRI-002",
                     "scan_date": "2026-03-30",
                     "scan_file": self._synthetic_nii_file(),
@@ -718,6 +724,7 @@ class MRIPredictionIntegrationTests(TestCase):
         response = self.client.post(
             reverse("mri_analysis"),
             {
+                "patient": self.patient.pk,
                 "scan_reference": "TEST-MRI-003",
                 "scan_date": "2026-03-30",
                 "scan_file": SimpleUploadedFile("scan.jpg", b"not-a-scan", content_type="image/jpeg"),
@@ -732,6 +739,10 @@ class MRICaseDataIsolationTests(TestCase):
     def setUp(self):
         self.user_a = User.objects.create_user(username="user_a", password="StrongPass123")
         self.user_b = User.objects.create_user(username="user_b", password="StrongPass123")
+        for user in (self.user_a, self.user_b):
+            user.profile.role = UserProfile.Role.DOCTOR
+            user.profile.approved = True
+            user.profile.save(update_fields=["role", "approved"])
         
         # Create an MRI case associated with user_a
         self.case_a = MRICase.objects.create(
@@ -1856,10 +1867,9 @@ class WholeAppSkinTests(TestCase):
 
     ANON = ["home", "login", "signup"]
     SHARED = ["dashboard", "reminders", "appointments", "wellness", "games",
-              "game_play", "voice_test", "xgboost_screening",
-              "mri_analysis"]
+              "game_play", "voice_test", "xgboost_screening"]
     CLINICAL = ["patient_list", "patient_create", "clinical_reports",
-                "clinical_analytics", "doctor_schedule"]
+                "clinical_analytics", "doctor_schedule", "mri_analysis"]
 
     def setUp(self):
         self.patient = User.objects.create_user(

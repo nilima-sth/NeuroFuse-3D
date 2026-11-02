@@ -142,10 +142,17 @@ class ProtectedMediaTests(TestCase):
         self.media = tempfile.TemporaryDirectory()
         self.settings_override = override_settings(MEDIA_ROOT=Path(self.media.name))
         self.settings_override.enable()
-        self.owner = make_user("owner@example.com")
-        self.other = make_user("other@example.com")
+        self.owner = make_doctor("owner@example.com")
+        self.other = make_doctor("other@example.com")
+        self.patient_user = make_user("linked-patient@example.com")
+        self.patient = make_patient(
+            self.owner,
+            "Linked MRI patient",
+            user=self.patient_user,
+        )
         self.case = MRICase.objects.create(
             user=self.owner,
+            patient=self.patient,
             scan_reference="PRIVATE-001",
             scan_date=timezone.localdate(),
             scan_file=nifti_upload(),
@@ -155,7 +162,7 @@ class ProtectedMediaTests(TestCase):
         self.settings_override.disable()
         self.media.cleanup()
 
-    def test_owner_can_download_but_other_user_cannot(self):
+    def test_assigned_clinician_can_download_but_others_cannot(self):
         self.client.force_login(self.owner)
         allowed = self.client.get(self.case.scan_file.url)
         self.assertEqual(allowed.status_code, 200)
@@ -164,6 +171,9 @@ class ProtectedMediaTests(TestCase):
 
         self.client.force_login(self.other)
         self.assertEqual(self.client.get(self.case.scan_file.url).status_code, 404)
+
+        self.client.force_login(self.patient_user)
+        self.assertEqual(self.client.get(self.case.scan_file.url).status_code, 403)
 
     def test_anonymous_download_redirects_to_login(self):
         response = self.client.get(self.case.scan_file.url)

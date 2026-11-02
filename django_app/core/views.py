@@ -1027,6 +1027,7 @@ def reminders_due(request):
 
 
 @login_required(login_url="login")
+@doctor_required
 def mri_analysis(request):
     form = MRICaseForm(request.POST or None, request.FILES or None, user=request.user)
 
@@ -1150,6 +1151,7 @@ MRI_INTERNAL_CLINICAL_KEYS = {"input_mode", "fixture_path", "fixture_name", "pro
 
 
 @login_required(login_url="login")
+@doctor_required
 def mri_case_detail(request, case_id):
     case = get_object_or_404(accessible_mri_cases(request.user), pk=case_id)
     label_map = dict(CLINICAL_SNAPSHOT_LABELS)
@@ -1167,6 +1169,7 @@ def mri_case_detail(request, case_id):
 
 
 @login_required(login_url="login")
+@doctor_required
 @require_GET
 def mri_case_status(request, case_id):
     case = get_object_or_404(accessible_mri_cases(request.user), pk=case_id)
@@ -1174,6 +1177,7 @@ def mri_case_status(request, case_id):
 
 
 @login_required(login_url="login")
+@doctor_required
 @require_GET
 def mri_pending_cases(request):
     pending = list(
@@ -1309,6 +1313,7 @@ def screening_mri(request):
 
 
 @login_required(login_url="login")
+@doctor_required
 @require_GET
 def protected_media(request, path):
     root = settings.MEDIA_ROOT.resolve()
