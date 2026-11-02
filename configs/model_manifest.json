@@ -1,0 +1,65 @@
+{
+  "schema_version": 1,
+  "artifacts": {
+    "ml/voice/artifacts/voice_ensemble/metadata.json": {
+      "purpose": "Active voice screening metadata and scaler statistics",
+      "format": "json",
+      "runtime": {"xgboost": "3.1.2"},
+      "size": 7744,
+      "sha256": "131b5976dc85d447dd7c02163eb7bcc2e1e764900d833aea0c76bcd95e9d99de"
+    },
+    "ml/voice/artifacts/voice_ensemble/aliyun.json": {
+      "purpose": "Aliyun voice XGBoost model",
+      "format": "xgboost-json",
+      "runtime": {"xgboost": "3.1.2"},
+      "size": 322900,
+      "sha256": "1adb5acf2159fa8ad67edf79dea485e055fc68f7341ad71a4eee91125c752517"
+    },
+    "ml/voice/artifacts/voice_ensemble/tencent.json": {
+      "purpose": "Tencent voice XGBoost model",
+      "format": "xgboost-json",
+      "runtime": {"xgboost": "3.1.2"},
+      "size": 336412,
+      "sha256": "e48764b3237eace0c544cae939e61cd067556ec6f9822a3ba27415d234441e68"
+    },
+    "ml/voice/artifacts/voice_ensemble/xunfei.json": {
+      "purpose": "Xunfei voice XGBoost model",
+      "format": "xgboost-json",
+      "runtime": {"xgboost": "3.1.2"},
+      "size": 308771,
+      "sha256": "ca66faddc4375459ccc57e046b53872c973a3b329679644fe897e1019808be74"
+    },
+    "ml/mri/final_models/densenet121/DenseNet121_best_auc.pth": {
+      "purpose": "DenseNet121 MRI checkpoint",
+      "format": "pytorch-weights",
+      "size": 45609738,
+      "sha256": "923b24376977353378dfbec8cbaccf10a639f3663fe49673949cdc9be5111a4d"
+    },
+    "ml/mri/final_models/densenet121/fusion_xgb.pkl": {
+      "purpose": "DenseNet121 clinical fusion model",
+      "format": "joblib-pickle",
+      "runtime": {"xgboost": "3.1.2"},
+      "size": 552438,
+      "sha256": "e2e9ad8df9de2d510bb9ccd563c4fb10322acb1eab8fab08dd0f0783b1ae83a1"
+    },
+    "ml/mri/final_models/resnet34/fusion_xgb.pkl": {
+      "purpose": "ResNet34 clinical fusion model",
+      "format": "joblib-pickle",
+      "runtime": {"xgboost": "3.1.2"},
+      "size": 577458,
+      "sha256": "e175e826367751f71bdecd09ee96b57b2d4c58bc9c4cf25f71f3731ca06cd0c4"
+    },
+    "ml/mri/final_models/resnet34/ResNet34_best_auc.pth": {
+      "purpose": "ResNet34 MRI checkpoint",
+      "format": "pytorch-weights",
+      "size": 254032739,
+      "sha256": "a53acd2625a90fc4e0203b6dfe72405d1bc014f99752ef567f336bddf15a6a3f"
+    },
+    "ml/voice/multimodal_finetuned.pt": {
+      "purpose": "Research-only multimodal checkpoint; not used by the web app",
+      "format": "pytorch-checkpoint",
+      "size": 314989593,
+      "sha256": "78f13ceda19fae8bdaa1472dbccbfc99cc0023322ef599ec612b9d17a945bd56"
+    }
+  }
+}

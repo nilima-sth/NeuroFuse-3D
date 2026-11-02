@@ -1,0 +1,52 @@
+{
+  "function_words": [
+    "a", "an", "the", "and", "or", "but", "if", "while", "because", "although", "since", "unless",
+    "until", "than", "that", "which", "who", "whom", "whose", "this", "these", "those", "in", "on",
+    "at", "to", "for", "from", "of", "with", "by", "about", "over", "under", "after", "before",
+    "during", "through", "between", "into", "onto", "across", "around", "against", "as", "it", "its",
+    "is", "am", "are", "was", "were", "be", "been", "being", "do", "does", "did", "have", "has", "had",
+    "can", "could", "will", "would", "shall", "should", "may", "might", "must", "i", "you", "he", "she",
+    "we", "they", "me", "him", "her", "us", "them", "my", "your", "our", "their", "mine", "yours",
+    "ours", "theirs"
+  ],
+  "articles": ["a", "an", "the"],
+  "prepositions": [
+    "in", "on", "at", "to", "for", "from", "of", "with", "by", "about", "over", "under", "after", "before",
+    "during", "through", "between", "into", "onto", "across", "around", "against", "without", "within",
+    "inside", "outside", "above", "below", "behind", "beside", "near", "beneath"
+  ],
+  "pronouns": [
+    "i", "you", "he", "she", "it", "we", "they", "me", "him", "her", "us", "them", "my", "your", "our",
+    "their", "mine", "yours", "ours", "theirs", "this", "that", "these", "those", "someone", "anyone"
+  ],
+  "conjunctions": ["and", "or", "but", "because", "while", "though", "although", "since", "so", "if", "when"],
+  "interjections": ["oh", "ah", "wow", "hey", "um", "uh", "hmm", "oops"],
+  "filler_words": ["um", "umm", "uh", "uhh", "erm", "ah", "hmm", "huh", "mm", "like", "you", "know"],
+  "common_verbs": [
+    "is", "am", "are", "was", "were", "be", "been", "being", "do", "does", "did", "done", "have", "has",
+    "had", "go", "goes", "went", "gone", "make", "makes", "made", "see", "sees", "saw", "seen", "say",
+    "says", "said", "come", "comes", "came", "coming", "look", "looks", "looked", "looking", "take",
+    "takes", "took", "taken", "put", "puts", "putting", "sit", "sits", "sat", "standing", "stand", "stands",
+    "walk", "walks", "walked", "walking", "talk", "talks", "talked", "talking", "eat", "eats",
+    "ate", "eating", "fall", "falls", "fell", "falling", "wash", "washes", "washing", "dry", "dries",
+    "reach", "reaches", "reaching", "climb", "climbs", "climbing", "grab", "grabs", "grabbing",
+    "help", "helps", "helping", "spill", "spills", "spilling", "overflow", "overflows", "overflowing",
+    "tilt", "tilts", "tilting", "balance", "balances", "balancing", "slip", "slips", "slipping",
+    "notice", "notices", "noticing"
+  ],
+  "common_adjectives": [
+    "little", "small", "big", "old", "young", "wet", "dry", "happy", "sad", "good", "bad", "empty", "full",
+    "open", "closed", "clean", "dirty", "unsafe", "dangerous", "careless", "messy", "tippy", "tilted"
+  ],
+  "common_adverbs": [
+    "very", "really", "slowly", "quickly", "carefully", "probably", "maybe", "quite", "just",
+    "almost", "nearly", "barely", "suddenly", "quietly"
+  ],
+  "cookie_theft_keywords": [
+    "boy", "girl", "mother", "woman", "cookie", "cookies", "jar", "stool", "sink", "water", "kitchen",
+    "window", "dish", "dishes", "plate", "cabinet", "cupboard", "curtain", "floor", "reach", "fall", "wash",
+    "overflow", "faucet", "tap", "counter", "ladder", "chair", "step", "steps", "puddle", "spill",
+    "towel", "apron", "children", "kids", "son", "daughter", "outside", "garden", "yard", "house",
+    "open", "door", "shelf", "top", "unsafe", "tilt", "tilting", "slip"
+  ]
+}
