@@ -137,7 +137,7 @@ class PatientReportsTests(TestCase):
             scan_file="mri_scans/own.nii.gz",
             status=MRICase.Status.COMPLETE,
             assessment_level=MRICase.AssessmentLevel.EARLY_IMPAIRMENT,
-            probabilities={"Non_Demented": 0.2, "Early_Impairment": 0.7, "Moderate_Severe": 0.1},
+            probabilities={"Non_Demented": 0.2, "Early_Impairment": 0.7, "Dementia": 0.1},
             model_run=mri_run,
         )
         voice_run = ModelRun.objects.create(
@@ -186,7 +186,7 @@ class PatientReportsTests(TestCase):
             scan_date=timezone.localdate(),
             scan_file="mri_scans/other.nii.gz",
             status=MRICase.Status.COMPLETE,
-            assessment_level=MRICase.AssessmentLevel.MODERATE_SEVERE,
+            assessment_level=MRICase.AssessmentLevel.DEMENTIA,
         )
 
         response = self.client.get(reverse("patient_reports"))

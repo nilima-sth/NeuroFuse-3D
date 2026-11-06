@@ -13,8 +13,29 @@ _EXECUTOR = ThreadPoolExecutor(max_workers=2, thread_name_prefix="mri-predict")
 _CLASS_TO_CHOICE = {
     "Non_Demented": "non_demented",
     "Early_Impairment": "early_impairment",
-    "Moderate_Severe": "moderate_severe",
+    # The frozen legacy artifact uses this historical class name. Its training
+    # target contains every CDR >= 1 case, including mild dementia, so the
+    # application normalizes it at the inference boundary instead of changing
+    # the checkpoint contract.
+    "Moderate_Severe": "dementia",
 }
+
+_PROBABILITY_LABELS = {
+    "Non_Demented": "Non_Demented",
+    "Early_Impairment": "Early_Impairment",
+    "Moderate_Severe": "Dementia",
+}
+
+
+def normalize_prediction_result(result: dict) -> tuple[str, dict]:
+    """Return the Django choice and corrected display probability labels."""
+    predicted_class = result["predicted_class"]
+    assessment_level = _CLASS_TO_CHOICE[predicted_class]
+    probabilities = {
+        _PROBABILITY_LABELS.get(label, label): value
+        for label, value in result["probabilities"].items()
+    }
+    return assessment_level, probabilities
 
 
 def should_run_async() -> bool:
@@ -54,8 +75,7 @@ def run_prediction_and_save(case_id: int, scan_path: str, clinical: dict) -> Non
         )
         case = MRICase.objects.get(pk=case_id)
         case.status = MRICase.Status.COMPLETE
-        case.assessment_level = _CLASS_TO_CHOICE[result["predicted_class"]]
-        case.probabilities = result["probabilities"]
+        case.assessment_level, case.probabilities = normalize_prediction_result(result)
         case.save(update_fields=["status", "assessment_level", "probabilities"])
     except Exception:
         logger.exception("MRI prediction failed for case %s", case_id)

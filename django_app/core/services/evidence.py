@@ -43,7 +43,7 @@ def _functional_concern(assessments):
 def _mri_concern(case):
     return case.assessment_level in {
         MRICase.AssessmentLevel.EARLY_IMPAIRMENT,
-        MRICase.AssessmentLevel.MODERATE_SEVERE,
+        MRICase.AssessmentLevel.DEMENTIA,
     }
 
 

@@ -1095,7 +1095,7 @@ class PatientRecordTests(TestCase):
         self._login(self.doctor)
         response = self.client.post(
             reverse("patient_edit", args=[self.other_record.pk]),
-            {"full_name": "Hijacked", "stage": Patient.Stage.MODERATE_SEVERE},
+            {"full_name": "Hijacked", "stage": Patient.Stage.DEMENTIA},
         )
         self.assertEqual(response.status_code, 404)
         self.other_record.refresh_from_db()
@@ -1159,7 +1159,7 @@ class PatientRecordTests(TestCase):
 
     def test_search_and_stage_filters(self):
         Patient.objects.create(
-            doctor=self.doctor, full_name="Anita Koirala", stage=Patient.Stage.MODERATE_SEVERE,
+            doctor=self.doctor, full_name="Anita Koirala", stage=Patient.Stage.DEMENTIA,
         )
         self._login(self.doctor)
 
@@ -1167,7 +1167,7 @@ class PatientRecordTests(TestCase):
         self.assertContains(response, "Anita Koirala")
         self.assertNotContains(response, "Anita Sharma")
 
-        response = self.client.get(reverse("patient_list"), {"stage": Patient.Stage.MODERATE_SEVERE})
+        response = self.client.get(reverse("patient_list"), {"stage": Patient.Stage.DEMENTIA})
         self.assertContains(response, "Anita Koirala")
         self.assertNotContains(response, "Anita Sharma")
 
@@ -1994,7 +1994,7 @@ class DashboardRoleContentTests(TestCase):
         caseload = self.client.get(reverse("dashboard")).context["caseload"]
         self.assertEqual(caseload["early"], 1)
         self.assertEqual(caseload["pending"], 0)
-        self.assertEqual(caseload["severe"], 0)
+        self.assertEqual(caseload["dementia"], 0)
 
     def test_doctor_dashboard_surfaces_patient_results(self):
         self.client.force_login(self.doctor)

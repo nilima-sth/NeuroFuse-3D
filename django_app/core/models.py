@@ -364,7 +364,7 @@ class MRICase(models.Model):
     class AssessmentLevel(models.TextChoices):
         NON_DEMENTED = "non_demented", "Non-Demented"
         EARLY_IMPAIRMENT = "early_impairment", "Early Impairment"
-        MODERATE_SEVERE = "moderate_severe", "Moderate/Severe"
+        DEMENTIA = "dementia", "Dementia (CDR ≥ 1)"
 
     scan_reference = models.CharField(max_length=100, unique=True)
     scan_date = models.DateField()
@@ -455,16 +455,15 @@ class Patient(models.Model):
     class Stage(models.TextChoices):
         """Mirrors ``MRICase.AssessmentLevel`` exactly, plus ``PENDING``.
 
-        These are the three classes the deployed MRI model actually predicts
-        (``core/ml/mri_predictor.py::_CLASS_TO_CHOICE``). Keeping one
-        vocabulary means a scan result can be copied onto the patient record
-        without a lookup table that would drift.
+        These are the three clinical-facing classes produced by the MRI
+        adapter. The frozen legacy artifact's third output is normalized to
+        ``DEMENTIA`` at the inference boundary because it includes CDR 1.
         """
 
         PENDING = "pending", "Awaiting assessment"
         NON_DEMENTED = "non_demented", "Non-Demented"
         EARLY_IMPAIRMENT = "early_impairment", "Early Impairment"
-        MODERATE_SEVERE = "moderate_severe", "Moderate/Severe"
+        DEMENTIA = "dementia", "Dementia (CDR ≥ 1)"
 
     class Sex(models.TextChoices):
         MALE = "male", "Male"

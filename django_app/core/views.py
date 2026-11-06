@@ -907,7 +907,7 @@ def dashboard(request, current_page="dashboard"):
             "recent_patients": patients.order_by("-updated_at")[:5],
             "pending": counts.get(Patient.Stage.PENDING, 0),
             "early": counts.get(Patient.Stage.EARLY_IMPAIRMENT, 0),
-            "severe": counts.get(Patient.Stage.MODERATE_SEVERE, 0),
+            "dementia": counts.get(Patient.Stage.DEMENTIA, 0),
             "recent_screenings": VoiceScreening.objects.filter(
                 Q(patient__in=patients) | Q(patient__isnull=True, user_id__in=linked_ids)
             ).select_related("patient")[:5],
@@ -2806,7 +2806,7 @@ def report_create(request, patient_id):
 BAND_CSS = {
     Patient.Stage.NON_DEMENTED: "none",
     Patient.Stage.EARLY_IMPAIRMENT: "early",
-    Patient.Stage.MODERATE_SEVERE: "severe",
+    Patient.Stage.DEMENTIA: "severe",
     Patient.Stage.PENDING: "pending",
 }
 

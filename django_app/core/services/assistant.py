@@ -43,7 +43,7 @@ _GREETINGS = (
 _STAGE_TERMS = {
     "non_demented": ("non demented", "non-demented", "not demented"),
     "early_impairment": ("early impairment", "early-impairment", "mild impairment", "early stage"),
-    "moderate_severe": ("moderate", "severe", "advanced"),
+    "dementia": ("dementia", "cdr 1", "mild dementia", "moderate", "severe", "advanced"),
     "pending": ("pending", "awaiting assessment", "unassessed", "not assessed"),
 }
 
