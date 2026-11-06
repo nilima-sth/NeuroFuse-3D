@@ -1,0 +1,48 @@
+experiment:
+  name: early_fusion_demographics_sanity
+  output_dir: data/processed/.training_runs/early_fusion_demographics_sanity
+  random_seed: 42
+
+data:
+  processed_dir: data/processed
+  mri_split_manifest: data/manifests/mri_training_split.csv
+  development_fusion_manifest: data/processed/fusion/mri_clinical_fusion_development.csv
+
+backbone:
+  name: resnet34_r4_corrected_weighted_ce
+  checkpoint: data/processed/.training_runs/resnet34_r4_corrected_weighted_ce/best_checkpoint.pt
+  checkpoint_epoch: 12
+  checkpoint_sha256: 29530c6497dca25f5c3bee59a198a32daf3de453f948cd62f6ab9a8a25bf49a4
+  split_sha256: f3637f57435a231fc55881a8623cdf7c2b96e203ec8aedae60c4e0383cc9a593
+  frozen: true
+  embedding_dim: 512
+
+clinical:
+  feature_group: demographics_only
+  features:
+    - age_at_visit
+    - sex
+    - education_years
+    - apoe
+    - father_dementia_history
+    - mother_dementia_history
+  fit_split: train
+  missing_indicators_for_continuous: true
+  categorical_encoding: train_vocabulary_one_hot
+
+fusion_model:
+  mri_projection_dim: 64
+  clinical_hidden_dim: 32
+  clinical_embedding_dim: 16
+  fusion_hidden_dim: 64
+  dropout: 0.15
+  num_classes: 3
+
+training:
+  epochs: 2
+  batch_size: 32
+  learning_rate: 0.001
+  weight_decay: 0.0001
+  class_weights: [0.605178, 1.126506, 2.174419]
+  checkpoint_selection: validation_macro_f1
+  test_access_prohibited: true

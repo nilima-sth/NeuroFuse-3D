@@ -7,8 +7,9 @@ plus demographic and family-history features only. Cognitive-test features are
 not approved for the primary experiment because causal, same-day-or-earlier
 coverage is too sparse.
 
-No fusion model was trained during this audit. Test outcomes were not used for
-feature selection.
+No fusion model was trained during the data audit itself. The bounded follow-up
+sanity run described below used only training and validation rows. Test
+outcomes were not used for feature selection or fusion-model selection.
 
 ## Data contract
 
@@ -24,6 +25,10 @@ Subject overlap between splits: **none**.
 
 The generated row-level manifest remains local and ignored at:
 `data/processed/fusion/mri_clinical_fusion_manifest.csv`.
+
+Training code must use the separate local development manifest at
+`data/processed/fusion/mri_clinical_fusion_development.csv`. It contains only
+the 561 training and 120 validation records; test clinical rows are absent.
 
 ## Approved primary features
 
@@ -98,6 +103,8 @@ values in a duplicate group.
 
 - Fusion manifest SHA-256:
   `052d1e5cd76b66f71f43250df42aeae41aea04fc2988eca8263da557cd2a185a`
+- Development-only manifest SHA-256:
+  `46c246292e0a1fa3ec0d32db4336ad4803c3d4f47ba636a236493e2dfc8bf0d5`
 - Aggregate audit SHA-256:
   `0af751edf9641ff8fec695ba4170c1d29a5b9fd17409f7d3e5cda6d73c9da50a`
 
@@ -105,15 +112,37 @@ The hashes describe the current local generated files. Source metadata,
 participant identifiers, MRI paths, and row-level clinical values are excluded
 from Git.
 
-## Next implementation gate
+## Bounded frozen-backbone sanity result
 
-Before full training, implement and test:
+The guarded two-epoch run completed on the development-only manifest. It used
+the selected R4 epoch-12 ResNet34 as a deterministic frozen 512-value MRI
+encoder. Only the 40,659-parameter projection, demographic MLP, and fusion head
+were trained. The demographic preprocessor was fitted on all 561 training rows
+and produced 27 encoded inputs; it was then applied unchanged to validation.
 
-1. a train-only demographic preprocessor with explicit missing-value handling;
-2. an R4-compatible MRI embedding extractor;
-3. a small clinical MLP and concatenation-based fusion head;
-4. a two-epoch sanity run with the MRI backbone frozen;
-5. validation-only comparison against the frozen MRI-only R4 baseline.
+| Epoch | Train loss | Train accuracy | Validation loss | Validation accuracy | Validation macro-F1 | Validation macro ROC-AUC |
+|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 0.9771 | 56.3% | 1.0356 | 56.7% | **0.4637** | 0.6594 |
+| 2 | 0.8934 | 59.5% | 1.0332 | 55.8% | 0.4589 | 0.6788 |
+
+Epoch 1 was selected by validation macro-F1. The selected MRI-only R4 baseline
+reached validation macro-F1 0.5604, so this first demographics fusion head did
+not improve the primary validation metric. It must not replace R4 or be
+presented as a performance gain.
+
+The run constructed train and validation datasets/loaders only. It did not
+construct a test dataset or test loader, and its recorded test-access count is
+zero. Local checkpoints and reports remain ignored under
+`data/processed/.training_runs/early_fusion_demographics_sanity/`.
+
+## Next research gate
+
+Do not tune repeatedly against the same validation set without defining a
+bounded experiment plan. The next step is error analysis using aggregate
+training/validation results, followed by a predeclared comparison such as a
+demographics-only control and a parameter-matched MRI-only frozen-head control.
+Do not add sparse cognitive fields to the primary model simply to chase the
+current validation score.
 
 The existing held-out MRI test result must not be used to choose fusion
 features, architecture, or hyperparameters. A final early-fusion claim requires
