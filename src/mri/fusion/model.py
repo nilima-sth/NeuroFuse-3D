@@ -14,13 +14,13 @@ from mri.training.models import build_model
 EXPECTED_CLASS_MAPPING = {"0": "Non-Demented", "1": "Early Impairment", "2": "Dementia"}
 
 
-def load_frozen_resnet34_encoder(
+def load_frozen_resnet34_classifier(
     checkpoint_path: Path,
     *,
     expected_split_hash: str,
     expected_epoch: int,
 ) -> tuple[nn.Module, dict[str, Any]]:
-    """Load the selected R4 checkpoint and expose its 512-value embedding."""
+    """Load the selected R4 classifier, validate its provenance, and freeze it."""
     checkpoint = torch.load(checkpoint_path, map_location="cpu", weights_only=False)
     if checkpoint.get("split_identifier_sha256") != expected_split_hash:
         raise ValueError("R4 checkpoint split hash is incompatible.")
@@ -32,9 +32,24 @@ def load_frozen_resnet34_encoder(
     model.load_state_dict(checkpoint["model_state"], strict=True)
     if not isinstance(model.fc, nn.Linear) or model.fc.in_features != 512:
         raise RuntimeError("Unexpected ResNet34 classifier layout.")
-    model.fc = nn.Identity()
     model.requires_grad_(False)
     model.eval()
+    return model, checkpoint
+
+
+def load_frozen_resnet34_encoder(
+    checkpoint_path: Path,
+    *,
+    expected_split_hash: str,
+    expected_epoch: int,
+) -> tuple[nn.Module, dict[str, Any]]:
+    """Load the selected R4 checkpoint and expose its 512-value embedding."""
+    model, checkpoint = load_frozen_resnet34_classifier(
+        checkpoint_path,
+        expected_split_hash=expected_split_hash,
+        expected_epoch=expected_epoch,
+    )
+    model.fc = nn.Identity()
     return model, checkpoint
 
 
@@ -86,6 +101,40 @@ class DemographicEarlyFusionClassifier(nn.Module):
         if mri_embedding.shape[0] != clinical.shape[0]:
             raise ValueError("MRI and clinical fusion batches must have equal size.")
         return self.classifier(torch.cat((self.mri_branch(mri_embedding), self.clinical_branch(clinical)), dim=1))
+
+
+class ResidualClinicalFusionClassifier(nn.Module):
+    """Add a small clinical correction while preserving frozen MRI logits."""
+
+    def __init__(
+        self,
+        *,
+        clinical_input_dim: int,
+        hidden_dim: int = 16,
+        dropout: float = 0.1,
+        num_classes: int = 3,
+    ) -> None:
+        super().__init__()
+        if min(clinical_input_dim, hidden_dim, num_classes) < 1:
+            raise ValueError("Residual fusion dimensions must be positive.")
+        if not 0 <= dropout < 1:
+            raise ValueError("Residual fusion dropout must be in [0, 1).")
+        self.clinical_correction = nn.Sequential(
+            nn.Linear(clinical_input_dim, hidden_dim),
+            nn.ReLU(),
+            nn.Dropout(dropout),
+            nn.Linear(hidden_dim, num_classes),
+        )
+        final = self.clinical_correction[-1]
+        nn.init.zeros_(final.weight)
+        nn.init.zeros_(final.bias)
+
+    def forward(self, mri_logits: torch.Tensor, clinical: torch.Tensor) -> torch.Tensor:
+        if mri_logits.ndim != 2 or clinical.ndim != 2:
+            raise ValueError("Residual fusion inputs must both be [batch, features].")
+        if mri_logits.shape[0] != clinical.shape[0] or mri_logits.shape[1] != 3:
+            raise ValueError("Residual fusion requires aligned three-class MRI logits.")
+        return mri_logits + self.clinical_correction(clinical)
 
 
 def trainable_parameter_count(model: nn.Module) -> int:

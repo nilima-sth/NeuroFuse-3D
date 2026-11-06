@@ -11,8 +11,12 @@ import torch
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
-from mri.fusion.model import DemographicEarlyFusionClassifier, trainable_parameter_count  # noqa: E402
-from mri.fusion.preprocessing import DemographicPreprocessor  # noqa: E402
+from mri.fusion.model import (  # noqa: E402
+    DemographicEarlyFusionClassifier,
+    ResidualClinicalFusionClassifier,
+    trainable_parameter_count,
+)
+from mri.fusion.preprocessing import DemographicMMSEPreprocessor, DemographicPreprocessor  # noqa: E402
 from mri.fusion.training import (  # noqa: E402
     align_clinical_to_mri_records,
     validate_development_manifest,
@@ -75,6 +79,23 @@ def test_early_fusion_model_rejects_mismatched_batches():
     model = DemographicEarlyFusionClassifier(clinical_input_dim=8)
     with pytest.raises(ValueError, match="equal size"):
         model(torch.randn(4, 512), torch.randn(3, 8))
+
+
+def test_residual_fusion_starts_at_exact_mri_logits():
+    model = ResidualClinicalFusionClassifier(clinical_input_dim=8)
+    logits = torch.randn(4, 3)
+    assert torch.equal(model(logits, torch.randn(4, 8)), logits)
+
+
+def test_mmse_ablation_preprocessor_is_train_only_and_round_trips():
+    frame = training_frame().assign(mmse=[30.0, 24.0, np.nan])
+    fitted = DemographicMMSEPreprocessor.fit(frame)
+    restored = DemographicMMSEPreprocessor.from_dict(fitted.to_dict())
+    assert fitted.output_dim == fitted.demographics.output_dim + 2
+    assert np.array_equal(fitted.transform(frame), restored.transform(frame))
+    frame.loc[0, "split"] = "validation"
+    with pytest.raises(ValueError, match="training rows only"):
+        DemographicMMSEPreprocessor.fit(frame)
 
 
 def test_development_manifest_rejects_any_test_rows():

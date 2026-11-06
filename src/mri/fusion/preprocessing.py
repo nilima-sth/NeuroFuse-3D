@@ -150,3 +150,79 @@ class DemographicPreprocessor:
         if list(instance.feature_names) != payload["feature_names"] or instance.output_dim != payload["output_dim"]:
             raise ValueError("Serialized demographic feature layout is incompatible.")
         return instance
+
+
+@dataclass(frozen=True)
+class DemographicMMSEPreprocessor:
+    """Train-fitted demographic encoding with an explicit MMSE ablation input."""
+
+    demographics: DemographicPreprocessor
+    mmse_median: float
+    mmse_mean: float
+    mmse_scale: float
+
+    @classmethod
+    def fit(cls, frame: pd.DataFrame) -> "DemographicMMSEPreprocessor":
+        if "mmse" not in frame:
+            raise ValueError("MMSE ablation requires an mmse column.")
+        if "split" in frame and not frame["split"].eq("train").all():
+            raise ValueError("MMSE preprocessing may be fitted on training rows only.")
+        demographics = DemographicPreprocessor.fit(frame)
+        values = pd.to_numeric(frame["mmse"], errors="coerce")
+        if values.notna().sum() == 0:
+            raise ValueError("MMSE has no observed training values.")
+        median = float(values.median())
+        imputed = values.fillna(median).to_numpy(dtype=np.float64)
+        mean = float(imputed.mean())
+        scale = float(imputed.std(ddof=0))
+        return cls(demographics, median, mean, scale if scale > 0 else 1.0)
+
+    @property
+    def fitted_rows(self) -> int:
+        return self.demographics.fitted_rows
+
+    @property
+    def feature_names(self) -> tuple[str, ...]:
+        return self.demographics.feature_names + ("mmse", "mmse__missing")
+
+    @property
+    def output_dim(self) -> int:
+        return len(self.feature_names)
+
+    def transform(self, frame: pd.DataFrame) -> np.ndarray:
+        demographics = self.demographics.transform(frame)
+        values = pd.to_numeric(frame["mmse"], errors="coerce")
+        missing = values.isna().to_numpy(dtype=np.float32)
+        standardized = (
+            (values.fillna(self.mmse_median).to_numpy(dtype=np.float64) - self.mmse_mean)
+            / self.mmse_scale
+        ).astype(np.float32)
+        matrix = np.column_stack((demographics, standardized, missing)).astype(np.float32, copy=False)
+        if matrix.shape != (len(frame), self.output_dim) or not np.isfinite(matrix).all():
+            raise RuntimeError("Demographic plus MMSE preprocessing produced an invalid matrix.")
+        return matrix
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "feature_group": "demographics_plus_mmse",
+            "demographics": self.demographics.to_dict(),
+            "mmse_median": self.mmse_median,
+            "mmse_mean": self.mmse_mean,
+            "mmse_scale": self.mmse_scale,
+            "feature_names": list(self.feature_names),
+            "output_dim": self.output_dim,
+        }
+
+    @classmethod
+    def from_dict(cls, payload: dict[str, Any]) -> "DemographicMMSEPreprocessor":
+        if payload.get("feature_group") != "demographics_plus_mmse":
+            raise ValueError("Serialized MMSE feature-group contract is incompatible.")
+        instance = cls(
+            demographics=DemographicPreprocessor.from_dict(payload["demographics"]),
+            mmse_median=float(payload["mmse_median"]),
+            mmse_mean=float(payload["mmse_mean"]),
+            mmse_scale=float(payload["mmse_scale"]),
+        )
+        if list(instance.feature_names) != payload["feature_names"] or instance.output_dim != payload["output_dim"]:
+            raise ValueError("Serialized MMSE feature layout is incompatible.")
+        return instance

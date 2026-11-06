@@ -135,14 +135,50 @@ construct a test dataset or test loader, and its recorded test-access count is
 zero. Local checkpoints and reports remain ignored under
 `data/processed/.training_runs/early_fusion_demographics_sanity/`.
 
+## Residual and late-fusion controlled comparison
+
+A follow-up comparison preserved the selected R4 logits and evaluated two small
+fusion families using five-fold training-only cross-validation:
+
+- a zero-initialized neural residual correction, which begins with predictions
+  exactly equal to R4; and
+- histogram gradient boosting over the three R4 probabilities and processed
+  clinical inputs, as a reproducible old-style late-fusion comparator.
+
+Demographics-only candidates were eligible for primary selection. The
+demographics-plus-MMSE candidates were explicitly restricted to an
+outcome-proximal research ablation and could not win the primary selection.
+
+| Track | Selected family | Training-CV accuracy | Training-CV macro-F1 | Training-CV macro ROC-AUC |
+|---|---|---:|---:|---:|
+| Primary demographics | Residual, 15 epochs, LR 0.0003 | 64.9% | 0.5870 | 0.7745 |
+| MMSE ablation | Late gradient boosting | 66.7% | 0.6285 | 0.8204 |
+
+The primary configuration was durably locked before constructing the validation
+dataset. Its single validation comparison was:
+
+| Model | Validation accuracy | Validation macro-F1 | Validation macro ROC-AUC |
+|---|---:|---:|---:|
+| Frozen R4 MRI-only | **66.7%** | **0.5604** | 0.7209 |
+| Locked demographics residual | 60.8% | 0.5028 | **0.7297** |
+
+Although ROC-AUC increased slightly, accuracy fell by 5.8 percentage points and
+macro-F1 fell by 0.0576. The demographics residual is therefore rejected for
+promotion. The MMSE late-fusion ablation was not evaluated on validation and is
+not a performance claim. No test dataset or test loader was constructed.
+
+Local comparison artifacts remain ignored under
+`data/processed/.training_runs/mri_residual_late_fusion_cv/`.
+
 ## Next research gate
 
-Do not tune repeatedly against the same validation set without defining a
-bounded experiment plan. The next step is error analysis using aggregate
-training/validation results, followed by a predeclared comparison such as a
-demographics-only control and a parameter-matched MRI-only frozen-head control.
+The controlled demographics comparison is now complete and did not beat R4.
 Do not add sparse cognitive fields to the primary model simply to chase the
-current validation score.
+validation score. If MMSE is evaluated further, it must be framed as a distinct
+clinical multimodal task because it is strongly associated with the CDR-derived
+outcome. A reproducible old-style stacking claim would additionally require
+subject-level out-of-fold MRI probabilities from fold-specific CNN training;
+the frozen R4 logits used here were learned from all 561 training records.
 
 The existing held-out MRI test result must not be used to choose fusion
 features, architecture, or hyperparameters. A final early-fusion claim requires
