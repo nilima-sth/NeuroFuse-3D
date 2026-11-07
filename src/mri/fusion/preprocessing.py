@@ -8,7 +8,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from .clinical import BASELINE_FEATURES
+from .clinical import BASELINE_FEATURES, COGNITIVE_FEATURES
 
 
 CONTINUOUS_FEATURES = ("age_at_visit", "education_years")
@@ -225,4 +225,112 @@ class DemographicMMSEPreprocessor:
         )
         if list(instance.feature_names) != payload["feature_names"] or instance.output_dim != payload["output_dim"]:
             raise ValueError("Serialized MMSE feature layout is incompatible.")
+        return instance
+
+
+@dataclass(frozen=True)
+class TemporalClinicalPreprocessor:
+    """Train-fitted demographics plus explicitly selected temporal measurements."""
+
+    demographics: DemographicPreprocessor
+    continuous_features: tuple[str, ...]
+    medians: dict[str, float]
+    means: dict[str, float]
+    scales: dict[str, float]
+
+    @classmethod
+    def fit(
+        cls,
+        frame: pd.DataFrame,
+        *,
+        continuous_features: tuple[str, ...],
+    ) -> "TemporalClinicalPreprocessor":
+        allowed = set(COGNITIVE_FEATURES)
+        if not continuous_features or not set(continuous_features).issubset(allowed):
+            raise ValueError("Temporal clinical features must be an explicit non-empty cognitive subset.")
+        if len(continuous_features) != len(set(continuous_features)):
+            raise ValueError("Temporal clinical feature selection contains duplicates.")
+        missing = set(continuous_features).difference(frame.columns)
+        if missing:
+            raise ValueError(f"Clinical frame is missing temporal features: {', '.join(sorted(missing))}")
+        if "split" in frame and not frame["split"].eq("train").all():
+            raise ValueError("Temporal clinical preprocessing may be fitted on training rows only.")
+        demographics = DemographicPreprocessor.fit(frame)
+        medians: dict[str, float] = {}
+        means: dict[str, float] = {}
+        scales: dict[str, float] = {}
+        for feature in continuous_features:
+            values = pd.to_numeric(frame[feature], errors="coerce")
+            if values.notna().sum() == 0:
+                # An all-missing fold remains representable through its missingness
+                # indicator without borrowing a statistic from held subjects.
+                median = mean = 0.0
+                scale = 1.0
+            else:
+                median = float(values.median())
+                imputed = values.fillna(median).to_numpy(dtype=np.float64)
+                mean = float(imputed.mean())
+                raw_scale = float(imputed.std(ddof=0))
+                scale = raw_scale if raw_scale > 0 else 1.0
+            medians[feature] = median
+            means[feature] = mean
+            scales[feature] = scale
+        return cls(demographics, continuous_features, medians, means, scales)
+
+    @property
+    def fitted_rows(self) -> int:
+        return self.demographics.fitted_rows
+
+    @property
+    def feature_names(self) -> tuple[str, ...]:
+        names = list(self.demographics.feature_names)
+        for feature in self.continuous_features:
+            names.extend((feature, f"{feature}__missing"))
+        return tuple(names)
+
+    @property
+    def output_dim(self) -> int:
+        return len(self.feature_names)
+
+    def transform(self, frame: pd.DataFrame) -> np.ndarray:
+        matrix = self.demographics.transform(frame)
+        columns: list[np.ndarray] = [matrix[:, index] for index in range(matrix.shape[1])]
+        for feature in self.continuous_features:
+            values = pd.to_numeric(frame[feature], errors="coerce")
+            missing = values.isna().to_numpy(dtype=np.float32)
+            standardized = (
+                (values.fillna(self.medians[feature]).to_numpy(dtype=np.float64) - self.means[feature])
+                / self.scales[feature]
+            ).astype(np.float32)
+            columns.extend((standardized, missing))
+        output = np.column_stack(columns).astype(np.float32, copy=False)
+        if output.shape != (len(frame), self.output_dim) or not np.isfinite(output).all():
+            raise RuntimeError("Temporal clinical preprocessing produced an invalid matrix.")
+        return output
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "feature_group": "demographics_plus_temporal_clinical",
+            "demographics": self.demographics.to_dict(),
+            "continuous_features": list(self.continuous_features),
+            "medians": self.medians,
+            "means": self.means,
+            "scales": self.scales,
+            "feature_names": list(self.feature_names),
+            "output_dim": self.output_dim,
+        }
+
+    @classmethod
+    def from_dict(cls, payload: dict[str, Any]) -> "TemporalClinicalPreprocessor":
+        if payload.get("feature_group") != "demographics_plus_temporal_clinical":
+            raise ValueError("Serialized temporal clinical feature-group contract is incompatible.")
+        instance = cls(
+            demographics=DemographicPreprocessor.from_dict(payload["demographics"]),
+            continuous_features=tuple(payload["continuous_features"]),
+            medians={key: float(value) for key, value in payload["medians"].items()},
+            means={key: float(value) for key, value in payload["means"].items()},
+            scales={key: float(value) for key, value in payload["scales"].items()},
+        )
+        if list(instance.feature_names) != payload["feature_names"] or instance.output_dim != payload["output_dim"]:
+            raise ValueError("Serialized temporal clinical feature layout is incompatible.")
         return instance

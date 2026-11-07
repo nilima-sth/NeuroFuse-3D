@@ -1,0 +1,28 @@
+experiment:
+  name: mri_clinical_oof_r4
+  output_dir: data/processed/.training_runs/mri_clinical_oof_r4
+
+backbone:
+  policy: resnet34_r4_corrected_weighted_ce
+  base_training_config: configs/mri_resnet34_r4_corrected_weighted_ce.yaml
+  initialization: from_scratch_per_fold
+  pretrained_checkpoint_prohibited: true
+
+data:
+  processed_dir: data/processed
+  original_split_manifest: data/manifests/mri_training_split.csv
+  development_manifest: data/processed/fusion/mri_clinical_fusion_development.csv
+  fold_manifest_dir: data/processed/fusion/oof
+
+protocol:
+  outer_folds: 5
+  fold_seed: 42
+  model_seed_policy: 4200_plus_fold
+  inner_validation_fraction: 0.2
+  checkpoint_selection: inner_validation_macro_f1
+  outer_held_use: probability_generation_once_after_checkpoint_selection
+  original_validation_prohibited: true
+  original_test_prohibited: true
+  expected_original_train_records: 561
+  expected_original_validation_records: 120
+  expected_original_test_records: 120
