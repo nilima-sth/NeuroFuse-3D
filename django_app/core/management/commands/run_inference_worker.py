@@ -14,6 +14,10 @@ class Command(BaseCommand):
         parser.add_argument("--poll-seconds", type=float, default=settings.INFERENCE_JOB_POLL_SECONDS)
 
     def handle(self, *args, **options):
+        import torch
+
+        # CPU inference on large 3D volumes otherwise oversubscribes laptop cores.
+        torch.set_num_threads(2)
         recover_stale_jobs()
         while True:
             job = claim_next_job()

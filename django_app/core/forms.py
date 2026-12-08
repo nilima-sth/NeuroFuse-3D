@@ -24,7 +24,7 @@ from .models import (
 )
 from .services.access import is_approved_doctor, patients_for_doctor
 from .services.model_inputs import encode_sex_for_mri
-from .validators import validate_mri_upload, validate_voice_upload
+from .validators import nifti_spatial_shape, validate_mri_upload, validate_voice_upload
 
 BASE_INPUT_CLASS = "nf-control"
 TEXTAREA_CLASS = "nf-control nf-control--textarea"
@@ -464,6 +464,15 @@ MRI_CLINICAL_FLOAT_FIELDS = [
 
 
 class MRICaseForm(forms.ModelForm):
+    PIPELINE_LEGACY = "legacy"
+    PIPELINE_RESEARCH_128 = "research_128"
+    PIPELINE_FUSION = "fusion_model"
+
+    inference_pipeline = forms.CharField(
+        initial=PIPELINE_LEGACY,
+        required=False,
+        widget=forms.HiddenInput,
+    )
     demo_fixture = forms.ChoiceField(required=False, label="Local 3D demo fixture")
     patient_demo_fixture = forms.BooleanField(required=False, widget=forms.HiddenInput)
     patient = forms.ModelChoiceField(queryset=Patient.objects.none(), required=False)
@@ -479,7 +488,7 @@ class MRICaseForm(forms.ModelForm):
     apoe = forms.FloatField(required=False, label="APOE genotype code", help_text="Raw 2-digit allele-pair code (e.g. 33), if known.")
     age_at_visit = forms.FloatField(required=False)
     education_years = forms.FloatField(required=False)
-    MMSE = forms.FloatField(required=False, label="MMSE score")
+    MMSE = forms.FloatField(required=False, label="MMSE score", min_value=0, max_value=30)
     ANIMALS = forms.FloatField(required=False, label="Animal fluency count")
     tma = forms.FloatField(required=False, label="Trail Making Test A")
     tmb = forms.FloatField(required=False, label="Trail Making Test B")
@@ -500,6 +509,12 @@ class MRICaseForm(forms.ModelForm):
 
     def __init__(self, *args, user=None, **kwargs):
         super().__init__(*args, **kwargs)
+        from django.conf import settings
+        self.fusion_model_enabled = getattr(settings, "MRI_FUSION_ENABLED", False)
+        if getattr(settings, "MRI_RESEARCH_128_ENABLED", False):
+            self.fields["inference_pipeline"].initial = self.PIPELINE_RESEARCH_128
+        if self.fusion_model_enabled:
+            self.fields["inference_pipeline"].initial = self.PIPELINE_FUSION
         if is_approved_doctor(user):
             self.fields["patient"].queryset = patients_for_doctor(user)
             self.fields["patient"].required = True
@@ -508,7 +523,6 @@ class MRICaseForm(forms.ModelForm):
             self.fields.pop("patient")
         self.fields["findings_summary"].required = False
         self.fields["scan_file"].widget.attrs["accept"] = ".nii,.nii.gz"
-        from django.conf import settings
         if getattr(settings, "MRI_DEMO_ENABLED", False):
             fixtures = sorted(p.name for p in settings.MRI_DEMO_FIXTURE_DIR.glob("*.nii.gz"))
             self.fields["demo_fixture"].choices = [("", "Use an uploaded 3D scan")] + [
@@ -538,6 +552,21 @@ class MRICaseForm(forms.ModelForm):
             cleaned["patient_demo_fixture"] = False
         if not cleaned.get("scan_file") and not cleaned.get("demo_fixture") and not cleaned.get("patient_demo_fixture"):
             self.add_error("scan_file", "Upload a non-empty NIfTI MRI file, or choose a demo scan.")
+        # New Fusion Model cases always use the selected complete pipeline;
+        # preparation/provenance is checked in the worker, never inferred from shape.
+        from django.conf import settings
+        if self.fusion_model_enabled:
+            cleaned["inference_pipeline"] = self.PIPELINE_FUSION
+            return cleaned
+        upload = cleaned.get("scan_file")
+        use_research = (
+            upload is not None
+            and getattr(settings, "MRI_RESEARCH_128_ENABLED", False)
+            and nifti_spatial_shape(upload) == (128, 128, 128)
+        )
+        cleaned["inference_pipeline"] = (
+            self.PIPELINE_RESEARCH_128 if use_research else self.PIPELINE_LEGACY
+        )
         return cleaned
 
     def save(self, commit=True):
@@ -771,6 +800,41 @@ class ReportForm(forms.ModelForm):
         self.fields["evaluation_case"].queryset = EvaluationCase.objects.filter(
             primary_clinician=user,
             patient=patient,
+        )
+        apply_shared_styles(self)
+
+
+class MRIReviewReportForm(forms.ModelForm):
+    """Clinician-authored interpretation attached to one fixed MRI evaluation."""
+
+    class Meta:
+        model = Report
+        fields = [
+            "report_type", "clinical_summary", "findings", "interpretation",
+            "limitations", "recommendations", "follow_up",
+        ]
+        labels = {
+            "report_type": "Report title",
+            "clinical_summary": "Relevant clinical context",
+            "findings": "MRI findings reviewed by clinician",
+            "interpretation": "Clinician interpretation",
+            "limitations": "Limitations and uncertainty",
+            "recommendations": "Recommendations",
+            "follow_up": "Follow-up plan",
+        }
+        widgets = {
+            "clinical_summary": forms.Textarea(attrs={"rows": 3}),
+            "findings": forms.Textarea(attrs={"rows": 4}),
+            "interpretation": forms.Textarea(attrs={"rows": 4}),
+            "limitations": forms.Textarea(attrs={"rows": 3}),
+            "recommendations": forms.Textarea(attrs={"rows": 3}),
+            "follow_up": forms.Textarea(attrs={"rows": 2}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["interpretation"].help_text = (
+            "Required before the report can be signed and the AI result can be released."
         )
         apply_shared_styles(self)
 

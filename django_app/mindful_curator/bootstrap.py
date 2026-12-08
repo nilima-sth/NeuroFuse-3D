@@ -14,3 +14,6 @@ def add_repository_root():
     root_text = str(repository_root)
     if root_text not in sys.path:
         sys.path.insert(0, root_text)
+    src_text = str(repository_root / "src")
+    if src_text not in sys.path:
+        sys.path.insert(0, src_text)
