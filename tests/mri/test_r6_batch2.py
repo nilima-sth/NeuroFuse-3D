@@ -17,7 +17,6 @@ from mri.training.models import build_model, parameter_count  # noqa: E402
 from mri.training.production import (  # noqa: E402
     build_criterion,
     criterion_loss,
-    file_sha256,
     loader_for_split,
     load_production_config,
 )
@@ -118,4 +117,4 @@ def test_r1_through_r6_configs_load_and_r6_policy_matches_r4():
     assert r6.scheduler_patience == r4.scheduler_patience == 3
     assert r6.scheduler_min_lr == r4.scheduler_min_lr == 1e-6
     assert r6.early_stopping_patience == r4.early_stopping_patience == 10
-    assert file_sha256(r6.split_manifest) == file_sha256(r4.split_manifest)
+    assert r6.split_manifest == r4.split_manifest

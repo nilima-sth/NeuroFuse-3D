@@ -18,7 +18,6 @@ from mri.training.data import AugmentationConfig, MRISplitDataset, build_transfo
 from mri.training.production import (  # noqa: E402
     build_criterion,
     build_scheduler,
-    file_sha256,
     loader_for_split,
     load_production_config,
     step_scheduler,
@@ -53,7 +52,7 @@ def test_r7_only_changes_r4_experiment_identity_and_scheduler():
         "name": "CosineAnnealingLR", "T_max": 60, "eta_min": 1e-6,
     }
     assert r4.raw["scheduler"]["name"] == "ReduceLROnPlateau"
-    assert file_sha256(r7.split_manifest) == file_sha256(r4.split_manifest)
+    assert r7.split_manifest == r4.split_manifest
 
 
 def test_r7_scheduler_type_parameters_and_metric_free_epoch_steps():
