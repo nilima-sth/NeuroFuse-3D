@@ -15,7 +15,6 @@ from mri.training.models import build_model  # noqa: E402
 from mri.training.production import (  # noqa: E402
     build_criterion,
     criterion_loss,
-    file_sha256,
     load_production_config,
     set_training_seed,
 )
@@ -43,7 +42,7 @@ def test_corrected_densenet_matches_r4_training_policy_and_split():
     normalize = lambda raw: {key: value for key, value in raw.items() if key not in {"experiment", "model"}}  # noqa: E731
     assert normalize(corrected.raw) == normalize(r4.raw)
     assert corrected.model_name == "densenet121" and r4.model_name == "resnet34"
-    assert file_sha256(corrected.split_manifest) == file_sha256(r4.split_manifest)
+    assert corrected.split_manifest == r4.split_manifest
 
 
 @pytest.mark.parametrize("target,weight", tuple(enumerate((0.605178, 1.126506, 2.174419))))
