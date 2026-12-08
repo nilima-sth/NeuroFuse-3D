@@ -82,17 +82,24 @@
                 if (version !== requestVersion) return;
                 scanStatus.textContent = data.message || "Could not load CSV values; enter them manually.";
                 if (!response.ok || !data.matched) return;
-                let filled = 0;
                 clinicalFieldNames.forEach((name) => {
                     const field = document.getElementById(fieldValueId(name));
                     if (field.value !== previous.get(name)) return;
+                    const incoming = data.fields[name];
+                    if (incoming === undefined || incoming === null || incoming === "") return;
                     const before = field.value;
-                    field.value = data.fields[name] == null ? "" : String(data.fields[name]);
+                    // A clinician or patient-record value already on screen has
+                    // priority. The scan-aligned row fills only missing inputs.
+                    if (before !== "" && before !== "unknown") return;
+                    field.value = String(incoming);
                     csvFilled.set(name, { before, after: field.value });
-                    if (field.value && field.value !== "unknown") filled += 1;
-                    toggleOnFileNote(name, false);
+                    toggleOnFileNote(name, true);
                 });
-                coverageBadge.textContent = "Loaded " + filled + " of " + data.total_fields + " CSV inputs — all editable";
+                const filled = clinicalFieldNames.filter((name) => {
+                    const value = document.getElementById(fieldValueId(name)).value;
+                    return value !== "" && value !== "unknown";
+                }).length;
+                coverageBadge.textContent = "Loaded " + filled + " of " + data.total_fields + " available clinical inputs — all editable";
                 if (details) details.open = true;
             } catch (err) {
                 if (version === requestVersion) scanStatus.textContent = "Could not load CSV values; enter them manually.";
@@ -139,18 +146,19 @@
         }
 
         async function loadClinicalContext(patientId) {
-            if (scanFileInput.files.length) {
-                clearMatchedScan();
-                scanStatus.textContent = "Scan inputs retained. Confirm they belong to the newly selected patient.";
-                return;
-            }
+            const hasSelectedScan = scanFileInput && scanFileInput.files.length > 0;
             const version = ++requestVersion;
-            csvFilled.clear();
-            clinicalFieldNames.forEach((name) => {
-                clearFieldValue(name);
-                toggleOnFileNote(name, false);
-            });
-            clearMatchedScan();
+            if (!hasSelectedScan) {
+                csvFilled.clear();
+                clinicalFieldNames.forEach((name) => {
+                    clearFieldValue(name);
+                    toggleOnFileNote(name, false);
+                });
+                clearMatchedScan();
+            } else {
+                clearMatchedScan();
+                scanStatus.textContent = "Scan-aligned inputs retained; patient-record values fill remaining blanks.";
+            }
 
             if (!patientId) {
                 coverageBadge.textContent = "Select a patient to check stored clinical inputs";
@@ -174,14 +182,27 @@
 
             let filled = 0;
             Object.entries(data.fields || {}).forEach(([name, value]) => {
+                const field = document.getElementById(fieldValueId(name));
+                if (hasSelectedScan && field && field.value !== "" && field.value !== "unknown") {
+                    filled += 1;
+                    return;
+                }
                 if (setFieldValue(name, value)) {
                     filled += 1;
                     toggleOnFileNote(name, true);
                 }
             });
-            coverageBadge.textContent = "Loaded " + filled + " of " + data.total_fields + " clinical inputs from the patient record";
+            if (hasSelectedScan) {
+                filled = clinicalFieldNames.filter((name) => {
+                    const value = document.getElementById(fieldValueId(name)).value;
+                    return value !== "" && value !== "unknown";
+                }).length;
+            }
+            coverageBadge.textContent = hasSelectedScan
+                ? "Loaded " + filled + " of " + data.total_fields + " available clinical inputs"
+                : "Loaded " + filled + " of " + data.total_fields + " clinical inputs from the patient record";
 
-            if (data.demo_fixture_name) {
+            if (data.demo_fixture_name && !hasSelectedScan) {
                 matchedScanText.textContent = "Using this patient's matched demo scan (" + data.demo_fixture_name + ")";
                 matchedScan.hidden = false;
                 fileDrop.hidden = true;

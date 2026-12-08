@@ -40,6 +40,7 @@ data/manifests/*
 *.pkl
 *.joblib
 *.onnx
+*.ubj
 *.h5
 *.hdf5
 ml/mri/final_models/
@@ -84,6 +85,11 @@ htmlcov/
 
 # Logs / local outputs
 *.log
+/outputs/
+/results/
+/evaluation_results/
+/training_results/
+*.zip
 
 # OS / IDE
 .DS_Store

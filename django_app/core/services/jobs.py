@@ -20,11 +20,14 @@ def _resolve_demo_fixture_scan_path(clinical_data):
     patient's matched OASIS scan was auto-attached); fall back to the
     original single-folder demo_fixture lookup. Either way, re-check the
     result stays inside the repository's sandboxed preprocessed-data tree."""
-    safe_root = (settings.REPO_ROOT / "data" / "data" / "preprocessed").resolve()
+    safe_roots = [(settings.REPO_ROOT / "data" / "data" / "preprocessed").resolve()]
+    if clinical_data.get("input_mode") == "fusion_model":
+        safe_roots.append(settings.MRI_FUSION_PROCESSED_DIR.resolve())
     fixture_path = clinical_data.get("fixture_path")
     candidate = Path(fixture_path) if fixture_path else (settings.MRI_DEMO_FIXTURE_DIR / clinical_data["fixture_name"])
     candidate = candidate.resolve()
-    candidate.relative_to(safe_root)  # raises ValueError if outside the sandbox
+    if not any(candidate.is_relative_to(root) for root in safe_roots):
+        raise ValueError("Demo scan is outside the allowed preprocessed-data roots.")
     return str(candidate)
 
 
@@ -94,9 +97,10 @@ def process_job(job_id):
         model_run.save(update_fields=["status", "started_at"])
     try:
         scan_path = case.scan_file.path
-        if case.clinical_data.get("input_mode") == "preprocessed_3d_fixture":
+        if (case.clinical_data.get("input_mode") == "preprocessed_3d_fixture"
+                or case.clinical_data.get("scan_input_mode") == "preprocessed_3d_fixture"):
             scan_path = _resolve_demo_fixture_scan_path(case.clinical_data)
-        run_prediction_and_save(case.pk, scan_path, case.clinical_data)
+        prediction = run_prediction_and_save(case.pk, scan_path, case.clinical_data)
         case.refresh_from_db(fields=["status"])
         if case.status != MRICase.Status.COMPLETE:
             raise RuntimeError("MRI processing did not produce a completed result")
@@ -107,11 +111,22 @@ def process_job(job_id):
             model_run.quality_control = {
                 "case_status": case.status,
                 "assessment_level": case.assessment_level,
+                "input_mode": case.clinical_data.get("input_mode", "legacy_raw"),
             }
             model_run.output_payload = {
                 "assessment_level": case.assessment_level,
                 "probabilities": case.probabilities,
+                "pipeline": case.clinical_data.get("input_mode", "legacy_raw"),
             }
+            if isinstance(prediction, dict) and prediction.get("model_name") == "Fusion Model":
+                model_run.quality_control.update(prediction.get("quality_control", {}))
+                model_run.output_payload.update({
+                    key: prediction[key] for key in (
+                        "model_name", "model_version", "checkpoint_sha256", "fusion_sha256", "transform_sha256",
+                        "clinical_features_consumed", "mmse_included", "clinical_observed", "clinical_missing",
+                    )
+                })
+                model_run.output_payload["pipeline"] = prediction["pipeline"]
             model_run.save(update_fields=[
                 "status", "finished_at", "quality_control", "output_payload",
             ])

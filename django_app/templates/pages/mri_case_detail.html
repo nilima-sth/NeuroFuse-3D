@@ -8,12 +8,21 @@
 {% endblock %}
 
 {% block content %}
+{% if case.clinical_data.input_mode == "fusion_model" %}
+<p class="nf-meta">Model: <strong>Fusion Model</strong> · MRI + clinical inputs, including MMSE.</p>
+{% if case.model_run.output_payload.clinical_missing %}
+<p class="nf-meta">Some clinical inputs were not recorded. The model used its saved missing-value preprocessing for those fields.</p>
+{% endif %}
+{% endif %}
 <div class="nf-review-header"><div><p class="nf-eyebrow">MRI evidence</p>{% if case.patient %}<p class="nf-meta">Patient: <strong>{{ case.patient.full_name }}</strong>{% if case.evaluation_case %} · Evaluation #{{ case.evaluation_case.id }}{% endif %}</p>{% endif %}<p class="nf-meta">This page presents model evidence for clinician review. It is not a diagnosis.</p></div><div class="nf-review-header__actions">{% if case.evaluation_case %}<a class="nf-btn" href="{% url 'evaluation_review' case.evaluation_case.id %}">Open evidence board</a>{% endif %}{% if case.patient %}<a class="nf-btn nf-btn--ghost" href="{% url 'patient_detail' case.patient.id %}">Open patient</a>{% endif %}</div></div>
 {% if case.scan_file and case.clinical_data.input_mode != "preprocessed_3d_fixture" %}
 <p><a class="nf-btn nf-btn--ghost" href="{{ case.scan_file.url }}"><i class="fas fa-download"></i>Download source scan</a></p>
 {% endif %}
 {% if case.clinical_data.input_mode == "preprocessed_3d_fixture" %}
 <p class="nf-meta">Input: repository-provided preprocessed 3D OASIS demo fixture. This result is for local integration testing and requires clinician review.</p>
+{% endif %}
+{% if case.clinical_data.input_mode == "research_preprocessed_128" %}
+<p class="nf-meta">Input: clinician-uploaded, already-preprocessed 128³ research volume. The frozen R4 model is MRI-only, is not clinically validated, and does not consume the clinical fields shown below.</p>
 {% endif %}
 <div class="nf-grid" style="grid-template-columns:minmax(0,1fr) minmax(0,1.2fr); align-items:start;">
 
@@ -52,14 +61,12 @@
       <div class="nf-bar"><div class="nf-bar-fill" style="width:{% widthratio value 1 100 %}%"></div></div>
     </div>
     {% endfor %}
-    <p class="nf-meta">
-      Three classes, because training merges Very Mild and Mild Dementia into
-      Early Impairment. Early Impairment is the model&rsquo;s weakest class
-      (F1 0.61) &mdash; read those results with that in mind. Review the result alongside the patient&rsquo;s cognitive and functional evidence.
-    </p>
+    {% if case.clinical_data.input_mode == "research_preprocessed_128" %}
+    <p class="nf-meta">Research-only R4 result. Its one-time 120-scan test result was 0.518 macro-F1; the Dementia class had only 18 test cases. Do not interpret this output as a diagnosis.</p>
+    {% endif %}
     {% else %}
     <p class="nf-empty">
-      {% if case.status == 'processing' %}<span id="mri-processing-note">Still processing. This page updates when it finishes. Preprocessing a raw scan takes about a minute.</span>
+      {% if case.status == 'processing' %}<span id="mri-processing-note">Still processing. This page updates when it finishes. Scan preparation and analysis may take several minutes.</span>
       {% else %}No probabilities recorded.{% endif %}
     </p>
     {% endif %}
@@ -81,13 +88,42 @@
   </div>
 </section>
 {% endif %}
+<section class="nf-card nf-report-editor" style="margin-top:14px;">
+  <div class="nf-card-heading">
+    <div><p class="nf-eyebrow">Clinician-authored</p><h2>MRI review report</h2></div>
+    {% if signed_report %}<span class="nf-status nf-status--complete">Signed</span>{% elif latest_report %}<span class="nf-status">{{ latest_report.get_status_display }}</span>{% else %}<span class="nf-status">Not started</span>{% endif %}
+  </div>
+  <p class="nf-meta">The AI classification stays hidden from the patient until an assigned clinician completes and signs this report, then explicitly releases the result.</p>
+  {% if signed_report %}
+    <p><strong>Signed report version {{ signed_report.version }}</strong> is the clinician interpretation covering this MRI result.</p>
+    <a class="nf-btn nf-btn--ghost" href="{% url 'report_detail' signed_report.id %}">Open signed report</a>
+  {% elif report_form %}
+    <form method="post" class="nf-form-grid" novalidate>
+      {% csrf_token %}
+      {% for field in report_form %}
+      <div class="nf-field {% if field.name in 'clinical_summary findings interpretation limitations recommendations follow_up' %}nf-field--wide{% endif %}">
+        {{ field.label_tag }}{{ field }}
+        {% if field.help_text %}<small class="nf-help">{{ field.help_text }}</small>{% endif %}
+        {% for error in field.errors %}<div class="nf-form-error">{{ error }}</div>{% endfor %}
+      </div>
+      {% endfor %}
+      <div class="nf-form-actions nf-field--wide">
+        <button class="nf-btn" type="submit" name="report_action" value="save">Save draft</button>
+        <button class="nf-btn nf-btn--ghost" type="submit" name="report_action" value="ready">Mark ready for review</button>
+        <button class="nf-btn nf-btn--ghost" type="submit" name="report_action" value="open">Save and open full report</button>
+      </div>
+    </form>
+  {% else %}
+    <p class="nf-empty">Link this MRI to a patient evaluation before creating the clinician report.</p>
+  {% endif %}
+</section>
 {% if case.model_run %}
 <section class="nf-card" style="margin-top:14px;">
   <div class="nf-card-heading">
     <div><p class="nf-eyebrow">Patient safety</p><h2>Clinician sign-off</h2></div>
     <span class="nf-status">{{ case.model_run.get_patient_review_status_display }}</span>
   </div>
-  <p class="nf-meta">The patient cannot see this model output until an assigned clinician explicitly releases it.</p>
+  <p class="nf-meta">The patient cannot see this model output until an assigned clinician signs the report above and explicitly releases it.</p>
   {% if case.model_run.patient_reviewed_by %}
   <p class="nf-meta">Last reviewed by {{ case.model_run.patient_reviewed_by.get_full_name|default:case.model_run.patient_reviewed_by.username }} · {{ case.model_run.patient_reviewed_at|date:"j M Y H:i" }}</p>
   {% endif %}
@@ -95,8 +131,9 @@
     {% csrf_token %}
     <label class="nf-label" for="mri-review-note">Review note</label>
     <textarea id="mri-review-note" name="review_note" rows="3">{{ case.model_run.patient_review_note }}</textarea>
+    {% if not can_release_to_patient %}<p class="nf-meta">Release is locked until a signed clinician report covers this completed MRI run. You may still withhold the result.</p>{% endif %}
     <div style="display:flex; gap:10px; margin-top:12px;">
-      <button class="nf-btn" type="submit" name="action" value="release"{% if case.model_run.status != 'complete' %} disabled{% endif %}>Release to patient</button>
+      <button class="nf-btn" type="submit" name="action" value="release"{% if not can_release_to_patient %} disabled{% endif %}>Release to patient</button>
       <button class="nf-btn nf-btn--ghost" type="submit" name="action" value="withhold">Withhold</button>
     </div>
   </form>
