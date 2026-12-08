@@ -132,7 +132,7 @@ class ClinicianAnswerTests(TestCase):
 class ClinicalAssistantViewTests(TestCase):
     def setUp(self):
         self.doctor = make_doctor("assistant-view-doctor@example.com")
-        make_patient(self.doctor, name="Case One", stage="moderate_severe")
+        make_patient(self.doctor, name="Case One", stage="dementia")
         self.client.force_login(self.doctor)
 
     def test_get_renders_chat_markup(self):

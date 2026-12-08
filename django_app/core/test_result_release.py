@@ -4,7 +4,7 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from .models import AuditEvent, EvaluationCase, ModelRun, MRICase, VoiceScreening
+from .models import AuditEvent, EvaluationCase, ModelRun, MRICase, Report, VoiceScreening
 from .test_factories import make_doctor, make_patient, make_user
 
 
@@ -46,6 +46,15 @@ class ModelResultReleaseTests(TestCase):
             outcome=VoiceScreening.Outcome.UNLIKELY,
             probability=24.0,
             decision_threshold=50.0,
+        )
+        self.signed_report = Report.objects.create(
+            patient=self.patient,
+            evaluation_case=self.evaluation,
+            clinician=self.doctor,
+            status=Report.Status.SIGNED,
+            report_type="MRI assessment review",
+            interpretation="Clinician reviewed the MRI evidence in clinical context.",
+            signed_at=timezone.now(),
         )
 
     def _run(self, modality, name, status=ModelRun.Status.COMPLETE):
@@ -100,6 +109,57 @@ class ModelResultReleaseTests(TestCase):
         self.assertContains(reports, "RELEASE-MRI-001")
         self.assertContains(reports, "Early Impairment")
         self.assertNotContains(reports, reverse("mri_case_detail", args=[self.mri_case.pk]))
+
+    def test_mri_release_requires_a_signed_clinician_report(self):
+        self.signed_report.delete()
+
+        response = self._release(self.mri_run)
+
+        self.assertRedirects(response, reverse("mri_case_detail", args=[self.mri_case.pk]))
+        self.mri_run.refresh_from_db()
+        self.assertEqual(
+            self.mri_run.patient_review_status,
+            ModelRun.PatientReviewStatus.PENDING,
+        )
+        self.assertFalse(AuditEvent.objects.filter(
+            event_type="model_result_released",
+            object_id=str(self.mri_run.pk),
+        ).exists())
+
+    def test_mri_page_renders_report_template_and_locks_release(self):
+        self.signed_report.delete()
+        self.client.force_login(self.doctor)
+
+        response = self.client.get(reverse("mri_case_detail", args=[self.mri_case.pk]))
+
+        self.assertContains(response, "MRI review report")
+        self.assertContains(response, 'name="interpretation"')
+        self.assertContains(response, "Release is locked until a signed clinician report")
+        self.assertContains(response, 'value="release" disabled')
+
+    def test_clinician_can_fill_mri_report_template_on_result_page(self):
+        self.signed_report.delete()
+        self.client.force_login(self.doctor)
+
+        response = self.client.post(
+            reverse("mri_case_detail", args=[self.mri_case.pk]),
+            {
+                "report_action": "save",
+                "report_type": "MRI assessment review",
+                "clinical_summary": "Progressive memory concern reported by family.",
+                "findings": "Reviewed structural MRI model evidence and source scan.",
+                "interpretation": "Pattern may support impairment but is not diagnostic.",
+                "limitations": "Small research cohort and no external validation.",
+                "recommendations": "Correlate with cognitive testing.",
+                "follow_up": "Review in three months.",
+            },
+        )
+
+        self.assertRedirects(response, reverse("mri_case_detail", args=[self.mri_case.pk]))
+        report = Report.objects.get(evaluation_case=self.evaluation)
+        self.assertEqual(report.status, Report.Status.DRAFT)
+        self.assertEqual(report.clinician, self.doctor)
+        self.assertEqual(report.interpretation, "Pattern may support impairment but is not diagnostic.")
 
     def test_released_voice_result_appears_on_patient_pages(self):
         self._release(self.voice_run)

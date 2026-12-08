@@ -28,7 +28,7 @@ CLINICAL_FIELDS = (
 CLASS_TO_STAGE = {
     "Non_Demented": Patient.Stage.NON_DEMENTED,
     "Early_Impairment": Patient.Stage.EARLY_IMPAIRMENT,
-    "Moderate_Severe": Patient.Stage.MODERATE_SEVERE,
+    "Moderate_Severe": Patient.Stage.DEMENTIA,
 }
 NAME_POOL = [
     "Robert Ellison", "Margaret Hollis", "Samuel Whitfield", "Eleanor Vance",

@@ -14,6 +14,7 @@ DATABASES = {
 PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
 EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
 INFERENCE_JOBS_EAGER = False
+MRI_FUSION_ENABLED = False  # Individual integration tests enable the new route explicitly.
 
 # The voice screening code is retired from the product but still in the tree;
 # keep it enabled here so the existing suite keeps covering it. Tests that check

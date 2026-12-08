@@ -95,7 +95,34 @@ INFERENCE_JOB_MAX_ATTEMPTS = 3
 INFERENCE_JOB_POLL_SECONDS = 2.0
 MODEL_MANIFEST_PATH = REPO_ROOT / "configs" / "model_manifest.json"
 MRI_DEMO_FIXTURE_DIR = REPO_ROOT / "data" / "data" / "preprocessed" / "0_Non_Demented"
-MRI_CLINICAL_CSV_PATH = Path(os.environ.get("MRI_CLINICAL_CSV_PATH", str(REPO_ROOT / "aligned_clinical_features.csv")))
+_LEGACY_MRI_CLINICAL_CSV = REPO_ROOT / "aligned_clinical_features.csv"
+_RESEARCH_MRI_CLINICAL_CSV = REPO_ROOT / "data/processed/fusion/mri_clinical_fusion_manifest.csv"
+MRI_CLINICAL_CSV_PATH = Path(
+    os.environ.get("MRI_CLINICAL_CSV_PATH", "").strip()
+    or (_LEGACY_MRI_CLINICAL_CSV if _LEGACY_MRI_CLINICAL_CSV.is_file() else _RESEARCH_MRI_CLINICAL_CSV)
+)
+MRI_RESEARCH_128_CHECKPOINT = Path(
+    os.environ.get("MRI_RESEARCH_128_CHECKPOINT", "").strip()
+    or REPO_ROOT / "data/processed/.training_runs/resnet34_r4_corrected_weighted_ce/best_checkpoint.pt"
+)
+MRI_RESEARCH_128_CHECKPOINT_SHA256 = os.environ.get(
+    "MRI_RESEARCH_128_CHECKPOINT_SHA256",
+    "29530c6497dca25f5c3bee59a198a32daf3de453f948cd62f6ab9a8a25bf49a4",
+).strip().lower()
+MRI_RESEARCH_128_ENABLED = False
+
+# Selected MRI + clinical + MMSE model. Binary artifacts stay outside source control.
+MRI_FUSION_ENABLED = os.environ.get("MRI_FUSION_ENABLED", "0").strip().lower() in {"1", "true", "yes", "on"}
+MRI_FUSION_ARTIFACT_DIR = Path(
+    os.environ.get("MRI_FUSION_ARTIFACT_DIR", "").strip() or REPO_ROOT / "ml/mri/final_models/fusion_v1"
+)
+MRI_FUSION_PROCESSED_DIR = REPO_ROOT / "data/processed"
+MRI_FUSION_SPLIT_MANIFEST = REPO_ROOT / "data/manifests/mri_training_split.csv"
+MRI_FUSION_WORK_DIR = Path(os.environ.get("MRI_FUSION_WORK_DIR", "").strip() or MEDIA_ROOT / ".fusion_preprocessing")
+MRI_FUSION_PREPROCESS_PYTHON = Path(
+    os.environ.get("MRI_FUSION_PREPROCESS_PYTHON", "").strip() or REPO_ROOT / ".venv/bin/python"
+)
+MRI_FUSION_TIMEOUT_SECONDS = 900
 
 PASSWORD_RESET_TIMEOUT = 60 * 60
 DEFAULT_FROM_EMAIL = "NeuroFuse <no-reply@localhost>"

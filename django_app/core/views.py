@@ -50,6 +50,7 @@ from .forms import (
     EmailLoginForm,
     HealthNoteForm,
     MRICaseForm,
+    MRIReviewReportForm,
     PatientRecordForm,
     PatientSignupForm,
     QuestionnaireScreeningForm,
@@ -907,7 +908,7 @@ def dashboard(request, current_page="dashboard"):
             "recent_patients": patients.order_by("-updated_at")[:5],
             "pending": counts.get(Patient.Stage.PENDING, 0),
             "early": counts.get(Patient.Stage.EARLY_IMPAIRMENT, 0),
-            "severe": counts.get(Patient.Stage.MODERATE_SEVERE, 0),
+            "dementia": counts.get(Patient.Stage.DEMENTIA, 0),
             "recent_screenings": VoiceScreening.objects.filter(
                 Q(patient__in=patients) | Q(patient__isnull=True, user_id__in=linked_ids)
             ).select_related("patient")[:5],
@@ -1095,7 +1096,6 @@ def mri_analysis(request):
                 )
         demo_fixture = form.cleaned_data.get("demo_fixture")
         if demo_fixture:
-            from django.conf import settings
             fixture_path = (settings.MRI_DEMO_FIXTURE_DIR / demo_fixture).resolve()
             fixture_root = settings.MRI_DEMO_FIXTURE_DIR.resolve()
             if fixture_path.parent != fixture_root or not fixture_path.is_file():
@@ -1133,8 +1133,31 @@ def mri_analysis(request):
                 "fixture_path": str(matched_path),
                 "provenance": "OASIS demo fixture automatically matched to this imported patient record.",
             })
+        elif form.cleaned_data["inference_pipeline"] == MRICaseForm.PIPELINE_RESEARCH_128:
+            case.clinical_data.update({
+                "input_mode": "research_preprocessed_128",
+                "provenance": (
+                    "Clinician-uploaded, already-preprocessed 128³ NIfTI; frozen MRI-only "
+                    "ResNet34 R4 research inference."
+                ),
+            })
+        fusion_model = form.cleaned_data["inference_pipeline"] == MRICaseForm.PIPELINE_FUSION
+        if fusion_model:
+            from ml.mri.fusion_contract import ARTIFACTS, MODEL_NAME, MODEL_VERSION, PIPELINE_VERSION
+
+            case.clinical_data.update({
+                "scan_input_mode": case.clinical_data.get("input_mode", "uploaded"),
+                "input_mode": "fusion_model",
+                "original_filename": (
+                    getattr(form.cleaned_data.get("scan_file"), "name", "")
+                    or case.clinical_data.get("fixture_name", "")
+                ),
+                "provenance": "Fusion Model: verified/prepared 128³ MRI plus clinical inputs including MMSE.",
+            })
         case.status = MRICase.Status.PROCESSING
         case.save()
+
+        research_128 = case.clinical_data.get("input_mode") == "research_preprocessed_128"
 
         case.model_run = ModelRun.objects.create(
             evaluation_case=case.evaluation_case,
@@ -1144,15 +1167,22 @@ def mri_analysis(request):
             external_subject_id=(case.patient.external_subject_id if case.patient else ""),
             input_filename=(demo_fixture or getattr(case.scan_file, "name", "")),
             modality=ModelRun.Modality.MRI,
-            model_name="NeuroFuse MRI classifier",
-            model_version="configured-runtime",
-            pipeline_version="django-worker",
+            model_name=(MODEL_NAME if fusion_model else "MRI ResNet34 R4 research classifier" if research_128 else "NeuroFuse MRI classifier"),
+            model_version=(MODEL_VERSION if fusion_model else "r4-epoch-12" if research_128 else "configured-runtime"),
+            pipeline_version=(PIPELINE_VERSION if fusion_model else "research-128-preprocessed" if research_128 else "django-worker"),
             input_snapshot={
                 "scan_reference": case.scan_reference,
                 "scan_date": case.scan_date.isoformat(),
                 "clinical_data": case.clinical_data,
                 "source_dataset": case.patient.source_dataset if case.patient else "",
                 "external_subject_id": case.patient.external_subject_id if case.patient else "",
+                "checkpoint_sha256": (
+                    settings.MRI_RESEARCH_128_CHECKPOINT_SHA256 if research_128 or fusion_model else ""
+                ),
+                "clinical_features_consumed": not research_128,
+                **({"fusion_sha256": ARTIFACTS["mri_clinical_mmse_model.ubj"],
+                    "transform_sha256": ARTIFACTS["mri_clinical_mmse_transform.json"],
+                    "mmse_included": True} if fusion_model else {}),
             },
             status=ModelRun.Status.QUEUED,
             created_by=request.user,
@@ -1176,13 +1206,70 @@ def mri_analysis(request):
     )
 
 
-MRI_INTERNAL_CLINICAL_KEYS = {"input_mode", "fixture_path", "fixture_name", "provenance"}
+MRI_INTERNAL_CLINICAL_KEYS = {
+    "input_mode", "fixture_path", "fixture_name", "provenance", "scan_input_mode", "original_filename",
+}
+
+
+def _signed_report_covering_mri_run(run, clinician):
+    """Return a signed clinician report created after this MRI result completed."""
+    if not run or not run.evaluation_case_id or not run.patient_id:
+        return None
+    reports = Report.objects.filter(
+        patient_id=run.patient_id,
+        evaluation_case_id=run.evaluation_case_id,
+        clinician=clinician,
+        status=Report.Status.SIGNED,
+    )
+    if run.finished_at:
+        reports = reports.filter(signed_at__gte=run.finished_at)
+    return reports.order_by("-signed_at", "-version").first()
 
 
 @login_required(login_url="login")
 @doctor_required
 def mri_case_detail(request, case_id):
     case = get_object_or_404(accessible_mri_cases(request.user), pk=case_id)
+    run = case.model_run
+    signed_report = _signed_report_covering_mri_run(run, request.user)
+    latest_report = None
+    report_form = None
+    if case.patient_id and case.evaluation_case_id:
+        latest_report = Report.objects.filter(
+            patient=case.patient,
+            evaluation_case=case.evaluation_case,
+            clinician=request.user,
+        ).order_by("-version", "-updated_at").first()
+        editable_report = latest_report if latest_report and latest_report.status != Report.Status.SIGNED else None
+        next_version = (latest_report.version + 1) if latest_report else 1
+        report_form = MRIReviewReportForm(
+            request.POST or None,
+            instance=editable_report,
+            initial={
+                "report_type": "MRI assessment review",
+                "findings": case.findings_summary,
+                "limitations": (
+                    "AI output is research decision support, not an autonomous diagnosis. "
+                    "Interpret it with clinical history, examination, cognitive testing, and other investigations."
+                ),
+            },
+        )
+        if request.method == "POST" and request.POST.get("report_action") in {"save", "ready", "open"}:
+            if report_form.is_valid():
+                report = report_form.save(commit=False)
+                report.patient = case.patient
+                report.evaluation_case = case.evaluation_case
+                report.clinician = request.user
+                if not report.pk:
+                    report.version = next_version
+                action = request.POST["report_action"]
+                report.status = Report.Status.READY if action == "ready" else Report.Status.DRAFT
+                report.reviewed_at = timezone.now() if action == "ready" else report.reviewed_at
+                report.save()
+                messages.success(request, "MRI clinician report saved.")
+                if action == "open":
+                    return redirect("report_detail", report_id=report.pk)
+                return redirect("mri_case_detail", case_id=case.pk)
     label_map = dict(CLINICAL_SNAPSHOT_LABELS)
     clinical_inputs = [
         {"label": label_map.get(key, key), "value": "Not recorded" if value in (None, "") else value}
@@ -1193,7 +1280,16 @@ def mri_case_detail(request, case_id):
         request,
         "pages/mri_case_detail.html",
         "mri_analysis",
-        {"case": case, "clinical_inputs": clinical_inputs},
+        {
+            "case": case,
+            "clinical_inputs": clinical_inputs,
+            "report_form": report_form,
+            "latest_report": latest_report,
+            "signed_report": signed_report,
+            "can_release_to_patient": bool(
+                run and run.status == ModelRun.Status.COMPLETE and signed_report
+            ),
+        },
     )
 
 
@@ -1240,16 +1336,16 @@ def _safe_demo_fixture_path(raw_path):
     research_metadata payload pointing outside the sandboxed fixture root)."""
     if not raw_path:
         return None
-    safe_root = (settings.REPO_ROOT / "data" / "data" / "preprocessed").resolve()
+    safe_roots = [(settings.REPO_ROOT / "data" / "data" / "preprocessed").resolve()]
+    if getattr(settings, "MRI_FUSION_ENABLED", False):
+        safe_roots.append(settings.MRI_FUSION_PROCESSED_DIR.resolve())
     try:
         candidate = Path(raw_path).resolve()
     except (OSError, ValueError):
         return None
     if not candidate.is_file():
         return None
-    try:
-        candidate.relative_to(safe_root)
-    except ValueError:
+    if not any(candidate.is_relative_to(root) for root in safe_roots):
         return None
     return candidate
 
@@ -2806,7 +2902,7 @@ def report_create(request, patient_id):
 BAND_CSS = {
     Patient.Stage.NON_DEMENTED: "none",
     Patient.Stage.EARLY_IMPAIRMENT: "early",
-    Patient.Stage.MODERATE_SEVERE: "severe",
+    Patient.Stage.DEMENTIA: "severe",
     Patient.Stage.PENDING: "pending",
 }
 
@@ -3083,8 +3179,18 @@ def model_run_patient_release(request, run_id):
     action = request.POST.get("action", "").strip().lower()
     if action not in {"release", "withhold"}:
         return HttpResponse("Unknown review action.", status=400)
+    try:
+        mri_case = run.mri_case
+    except MRICase.DoesNotExist:
+        mri_case = None
+    signed_report = _signed_report_covering_mri_run(run, request.user) if mri_case else None
     if action == "release" and run.status != ModelRun.Status.COMPLETE:
         messages.error(request, "Only completed model results can be released to a patient.")
+    elif action == "release" and mri_case and not signed_report:
+        messages.error(
+            request,
+            "Complete and sign the clinician MRI report before releasing the AI result.",
+        )
     else:
         previous_status = run.patient_review_status
         run.patient_review_status = (
@@ -3123,10 +3229,6 @@ def model_run_patient_release(request, run_id):
             else "Result withheld from the patient.",
         )
 
-    try:
-        mri_case = run.mri_case
-    except MRICase.DoesNotExist:
-        mri_case = None
     if mri_case is not None:
         return redirect("mri_case_detail", case_id=mri_case.pk)
     return redirect("screening_review_queue")
