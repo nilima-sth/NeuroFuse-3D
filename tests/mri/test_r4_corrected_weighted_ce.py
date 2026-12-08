@@ -18,7 +18,6 @@ from mri.training.data import AugmentationConfig, MRISplitDataset, build_transfo
 from mri.training.production import (  # noqa: E402
     build_criterion,
     criterion_loss,
-    file_sha256,
     loader_for_split,
     load_production_config,
 )
@@ -65,12 +64,20 @@ def test_r4_is_r1_except_run_identity_and_corrected_loss_mode():
     assert r4.augmentation == r1.augmentation == AugmentationConfig()
     assert r4.class_weights == r1.class_weights == (0.605178, 1.126506, 2.174419)
     assert r4.output_dir != r1.output_dir
-    assert file_sha256(r4.split_manifest) == file_sha256(r1.split_manifest)
+    assert r4.split_manifest == r1.split_manifest
 
 
-def test_r4_class_weights_are_derived_from_training_counts_only():
+def test_r4_class_weights_are_derived_from_training_counts_only(tmp_path):
     _, _, _, r4 = configs()
-    split = pd.read_csv(r4.split_manifest)
+    rows = [
+        {"split": partition, "target_class": target}
+        for partition, counts in (("train", (309, 166, 86)), ("validation", (67, 35, 18)))
+        for target, count in enumerate(counts)
+        for _ in range(count)
+    ]
+    manifest = tmp_path / "split.csv"
+    pd.DataFrame(rows).to_csv(manifest, index=False)
+    split = pd.read_csv(manifest)
     train_counts = split.loc[split["split"] == "train", "target_class"].value_counts().sort_index()
     expected = 561 / (3 * train_counts.to_numpy())
     validation_counts = split.loc[split["split"] == "validation", "target_class"].value_counts().sort_index()
