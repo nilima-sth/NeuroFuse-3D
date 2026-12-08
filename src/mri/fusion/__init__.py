@@ -1,1 +1,1 @@
-"""Clinical and imaging fusion utilities for the MRI research pipeline."""
+"""Clinical feature preparation and frozen MRI fusion inference contracts."""

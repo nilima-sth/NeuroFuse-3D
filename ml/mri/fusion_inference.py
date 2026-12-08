@@ -8,7 +8,7 @@ import numpy as np
 import pandas as pd
 from xgboost import XGBClassifier
 
-from mri.fusion.late_fusion import FeatureTransform
+from mri.fusion.features import FeatureTransform
 
 from ml.mri.fusion_contract import ARTIFACTS, CLASS_NAMES, CLINICAL_COLUMN_MAP, MODEL_NAME, MODEL_VERSION, PIPELINE_VERSION
 from ml.mri.research_inference import EXPECTED_CHECKPOINT_SHA256, file_sha256, predict_preprocessed_128
