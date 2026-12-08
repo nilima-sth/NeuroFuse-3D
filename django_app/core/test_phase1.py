@@ -390,6 +390,8 @@ class ArtifactIntegrityTests(SimpleTestCase):
 
 class VoiceArtifactSmokeTests(SimpleTestCase):
     def test_native_voice_bundle_loads_and_predicts(self):
+        if not VOICE_ENSEMBLE_PATH.is_file():
+            self.skipTest("External voice model bundle is not installed.")
         ensemble = VoiceEnsemble.load(VOICE_ENSEMBLE_PATH)
         features = {name: stats["median"] for name, stats in ensemble.feature_ranges.items()}
         result = ensemble.predict(features)

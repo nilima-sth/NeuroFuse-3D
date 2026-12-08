@@ -92,11 +92,20 @@ def test_manifest_guard_rejects_original_validation_subject(tmp_path: Path):
         )
 
 
-def test_repository_oof_protocol_is_strict():
+def test_repository_oof_protocol_is_strict(tmp_path: Path):
+    development = tmp_path / "data/processed/fusion/mri_clinical_fusion_development.csv"
+    original = tmp_path / "data/manifests/mri_training_split.csv"
+    development.parent.mkdir(parents=True)
+    original.parent.mkdir(parents=True)
+    pd.DataFrame({"split": ["train"] * 561 + ["validation"] * 120}).to_csv(development, index=False)
+    pd.DataFrame({"split": ["train"] * 561 + ["validation"] * 120 + ["test"] * 120}).to_csv(original, index=False)
     raw = load_oof_protocol(
         ROOT / "configs/mri_clinical_oof_r4.yaml",
-        project_root=ROOT,
+        project_root=tmp_path,
     )
     assert raw["protocol"]["original_validation_prohibited"]
     assert raw["protocol"]["original_test_prohibited"]
     assert raw["backbone"]["pretrained_checkpoint_prohibited"]
+    pd.DataFrame({"split": ["train"] * 561}).to_csv(original, index=False)
+    with pytest.raises(ValueError, match="Original MRI split"):
+        load_oof_protocol(ROOT / "configs/mri_clinical_oof_r4.yaml", project_root=tmp_path)

@@ -11,7 +11,7 @@ from torch.utils.data import RandomSampler, SequentialSampler
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 from mri.training.data import AugmentationConfig, MRISplitDataset, build_transforms
-from mri.training.production import build_criterion, file_sha256, loader_for_split, load_production_config
+from mri.training.production import build_criterion, loader_for_split, load_production_config
 from test_training_data import make_dataset_fixture
 
 
@@ -31,7 +31,7 @@ def test_r3_only_changes_augmentation_and_run_identity():
         intensity_shift_offset=0.05, noise_probability=0.2, noise_std=0.02)
     assert r1.model_name == r2.model_name == r3.model_name == "resnet34"
     assert r1.split_manifest == r3.split_manifest
-    assert file_sha256(r1.split_manifest) == file_sha256(r3.split_manifest)
+    assert r1.split_manifest == r3.split_manifest
     assert torch.equal(build_criterion(r1, torch.device("cpu")).weight,
                        build_criterion(r3, torch.device("cpu")).weight)
     assert build_criterion(r2, torch.device("cpu")).weight is None

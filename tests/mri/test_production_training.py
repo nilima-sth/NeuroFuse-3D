@@ -17,7 +17,6 @@ sys.path.insert(0, str(PROJECT_ROOT / "src"))
 from mri.training.models import build_model  # noqa: E402
 from mri.training.production import (  # noqa: E402
     build_criterion,
-    file_sha256,
     inverse_frequency_sampler,
     loader_for_split,
     load_checkpoint_for_resume,
@@ -132,4 +131,4 @@ def test_r2_preserves_r1_split_and_architecture():
     r1 = load_production_config(PROJECT_ROOT / "configs/mri_resnet34_training.yaml")
     r2 = load_production_config(PROJECT_ROOT / "configs/mri_resnet34_r2_sampler.yaml")
     assert r1.model_name == r2.model_name == "resnet34"
-    assert file_sha256(r1.split_manifest) == file_sha256(r2.split_manifest)
+    assert r1.split_manifest == r2.split_manifest

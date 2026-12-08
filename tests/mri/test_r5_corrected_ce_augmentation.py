@@ -18,7 +18,6 @@ from mri.training.models import build_model, parameter_count  # noqa: E402
 from mri.training.production import (  # noqa: E402
     build_criterion,
     criterion_loss,
-    file_sha256,
     loader_for_split,
     load_production_config,
 )
@@ -55,7 +54,7 @@ def test_r5_only_changes_r4_training_augmentation_and_run_identity():
     }
     assert r5.output_dir != r4.output_dir
     assert r5.seed == r4.seed == 42
-    assert file_sha256(r5.split_manifest) == file_sha256(r4.split_manifest)
+    assert r5.split_manifest == r4.split_manifest
 
 
 @pytest.mark.parametrize("target,weight", tuple(enumerate((0.605178, 1.126506, 2.174419))))
