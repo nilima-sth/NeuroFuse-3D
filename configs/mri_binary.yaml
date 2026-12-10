@@ -1,0 +1,58 @@
+protocol_version: 1
+primary_model: fusion
+seed: 20261210
+target:
+  negative: "CDR = 0"
+  positive: "CDR >= 0.5"
+  allowed_cdr: [0, 0.5, 1, 2, 3]
+  expected_subjects: 801
+  expected_class_counts: [443, 358]
+data:
+  original_split: data/manifests/mri_training_split.csv
+  mri_manifest: data/manifests/mri_manifest.csv
+  clinical_manifest: data/processed/fusion/mri_clinical_fusion_manifest.csv
+  cdr: data/source_metadata/OASIS3_UDSb4_cdr.csv
+  cognitive: data/source_metadata/OASIS3_UDSc1_cognitive_assessments.csv
+  diagnoses: data/source_metadata/OASIS3_UDSd1_diagnoses.csv
+  processed_dir: data/processed
+  clinical_lookback_days: 180
+  prediction_time: later_of_mri_and_reference_assessment
+evaluation:
+  outer_folds: 5
+  repeats: 3
+  cnn_oof_folds: 3
+  threshold_validation_fraction: 0.2
+  checkpoint_validation_fraction: 0.2
+  threshold_objective: f1
+  threshold_tie_break: highest_threshold
+  bootstrap_samples: 2000
+  confidence_level: 0.95
+  original_test_role: development_only_previously_inspected
+  prior_evaluation_manifests: required_command_line_arguments
+cnn:
+  architecture: resnet34
+  initialization: from_scratch
+  input_shape: [128, 128, 128]
+  num_classes: 2
+  max_epochs: 60
+  patience: 10
+  learning_rate: 0.0001
+  weight_decay: 0.0001
+  physical_batch_size: 1
+  accumulation_steps: 2
+  num_workers: 2
+  checkpoint_selection: validation_auc_then_lower_loss
+  loss: unweighted_cross_entropy
+xgboost:
+  n_estimators: 200
+  max_depth: 3
+  learning_rate: 0.03
+  min_child_weight: 5
+  reg_lambda: 5
+  subsample: 1.0
+  colsample_bytree: 1.0
+  n_jobs: 2
+artifacts:
+  output_location: external_workspace_only
+  keep_outer_cnn_weights: false
+  keep_final_cnn_weights: true
