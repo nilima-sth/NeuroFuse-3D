@@ -40,7 +40,7 @@ def save_state(path, state):
 
 
 def loader(manifest, processed_dir, split, *, workers=0, generator=None):
-    dataset = MRISplitDataset(manifest, processed_dir, split=split,
+    dataset = MRISplitDataset(Path(manifest), Path(processed_dir), split=split,
                              transform=build_transforms(training=split == "train"))
     return DataLoader(dataset, batch_size=1, shuffle=split == "train", num_workers=workers,
                       generator=generator, worker_init_fn=worker_init_fn, pin_memory=torch.cuda.is_available())

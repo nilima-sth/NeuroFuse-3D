@@ -7,6 +7,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import numpy as np
+import nibabel as nib
 import pandas as pd
 import torch
 
@@ -31,6 +32,24 @@ class Batches(list):
 
 
 class BinaryCNNTests(unittest.TestCase):
+    def test_loader_accepts_paths_restored_from_json(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            processed = root/"processed"
+            processed.mkdir()
+            (processed/"preprocessing_report.json").write_text(json.dumps(dict(exclusions=[])))
+            volume = np.zeros((128, 128, 128), dtype=np.float32)
+            volume[64, 64, 64] = 1
+            nib.save(nib.Nifti1Image(volume, np.diag([1.5, 1.5, 1.5, 1.])), processed/"scan.nii.gz")
+            manifest = root/"validation.csv"
+            pd.DataFrame([dict(oasis_id="synthetic", relative_path="scan.nii.gz", target_class=0,
+                               target_label="Non-impaired", split="validation")]).to_csv(manifest, index=False)
+            restored = json.loads(json.dumps(dict(manifest=str(manifest), processed_dir=str(processed))))
+            batches = cnn.loader(restored["manifest"], restored["processed_dir"], "validation")
+            batch = next(iter(batches))
+            self.assertEqual(tuple(batch["image"].shape), (1, 1, 128, 128, 128))
+            self.assertEqual(batches.dataset.processed_dir, processed)
+
     def test_network_factory_explicitly_disables_pretrained_weights(self):
         with patch.object(cnn, "resnet34") as factory:
             cnn.scratch_model()
