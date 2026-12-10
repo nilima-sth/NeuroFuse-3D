@@ -32,6 +32,32 @@ class Batches(list):
 
 
 class BinaryCNNTests(unittest.TestCase):
+    def test_amp_overflow_skips_update_and_recovers(self):
+        model = TinyClassifier()
+        optimizer = torch.optim.SGD(model.parameters(), lr=.1)
+        scaler = torch.amp.GradScaler("cpu", init_scale=8.)
+        calls = 0
+        def overflow_once(gradient):
+            nonlocal calls
+            calls += 1
+            return torch.full_like(gradient, float("inf")) if calls == 1 else gradient
+        model.fc.weight.register_hook(overflow_once)
+        with patch.object(optimizer, "step", wraps=optimizer.step) as step:
+            metrics = cnn.train_epoch(model, Batches(4), optimizer, scaler, torch.device("cpu"), 2)
+        self.assertEqual(step.call_count, 1)
+        self.assertEqual(metrics["optimizer_steps"], 1)
+        self.assertEqual(metrics["skipped_amp_steps"], 1)
+        self.assertEqual(scaler.get_scale(), 4.)
+        self.assertTrue(all(torch.isfinite(p).all() for p in model.parameters()))
+
+    def test_full_precision_nonfinite_gradients_still_fail(self):
+        model = TinyClassifier()
+        model.fc.weight.register_hook(lambda gradient: torch.full_like(gradient, float("inf")))
+        optimizer = torch.optim.SGD(model.parameters(), lr=.1)
+        scaler = torch.amp.GradScaler("cpu", enabled=False)
+        with self.assertRaisesRegex(RuntimeError, "Non-finite training gradients"):
+            cnn.train_epoch(model, Batches(2), optimizer, scaler, torch.device("cpu"), 2)
+
     def test_loader_accepts_paths_restored_from_json(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

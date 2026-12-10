@@ -62,6 +62,7 @@ def train_epoch(model, batches, optimizer, scaler, device, accumulation_steps):
     model.train()
     optimizer.zero_grad(set_to_none=True)
     loss_sum = correct = count = 0
+    optimizer_steps = skipped_amp_steps = 0
     for step, batch in enumerate(batches):
         images, targets = batch["image"].to(device), batch["target"].to(device)
         window = min(accumulation_steps, len(batches) - (step // accumulation_steps) * accumulation_steps)
@@ -75,14 +76,23 @@ def train_epoch(model, batches, optimizer, scaler, device, accumulation_steps):
             scaler.unscale_(optimizer)
             norm = torch.nn.utils.clip_grad_norm_(model.parameters(), 1.)
             if not torch.isfinite(norm):
-                raise RuntimeError("Non-finite training gradients; refusing checkpoint selection.")
-            scaler.step(optimizer)
-            scaler.update()
+                if not scaler.is_enabled():
+                    raise RuntimeError("Non-finite training gradients; refusing checkpoint selection.")
+                # Discard this accumulated batch and retry later batches at a smaller scale.
+                scaler.update(new_scale=scaler.get_scale() * scaler.get_backoff_factor())
+                skipped_amp_steps += 1
+            else:
+                scaler.step(optimizer)
+                scaler.update()
+                optimizer_steps += 1
             optimizer.zero_grad(set_to_none=True)
         loss_sum += loss.detach().item() * len(targets)
         correct += (logits.argmax(1) == targets).sum().item()
         count += len(targets)
-    return dict(loss=loss_sum / count, accuracy=correct / count)
+    if optimizer_steps == 0:
+        raise RuntimeError("No finite optimizer updates completed; refusing checkpoint selection.")
+    return dict(loss=loss_sum / count, accuracy=correct / count,
+                optimizer_steps=optimizer_steps, skipped_amp_steps=skipped_amp_steps)
 
 
 def job_signature(job, config, directory):
