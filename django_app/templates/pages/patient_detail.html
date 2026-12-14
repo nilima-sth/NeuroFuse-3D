@@ -4,6 +4,7 @@
 {% block page_title %}{{ patient.full_name }}{% endblock %}
 
 {% block page_actions %}
+<a class="nf-btn nf-btn--ghost" href="{% url 'voice_biomarker_assessments' patient.id %}"><i class="fas fa-microphone" aria-hidden="true"></i>Speech measurements</a>
 <a class="nf-btn" href="{% url 'cognitive_assessment_create' patient.id %}"><i class="fas fa-brain"
     aria-hidden="true"></i>Add cognitive assessment</a>
 <a class="nf-btn nf-btn--ghost" href="{% url 'screening_mri' %}?patient={{ patient.id }}"><i class="fas fa-file-medical"

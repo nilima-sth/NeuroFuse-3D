@@ -1,0 +1,60 @@
+{% extends "base_nf.html" %}
+{% block title %}Speech measurements · NeuroFuse-3D{% endblock %}
+{% block page_title %}Speech measurements{% endblock %}
+{% block page_actions %}<a class="nf-btn nf-btn--ghost" href="{% url 'patient_detail' patient.id %}">Back to patient</a>{% endblock %}
+{% block content %}
+<header class="nf-page-section-intro">
+  <p class="nf-eyebrow">Stream 2 · Speech assessment</p>
+  <h1>Speech measurements</h1>
+  <p>{{ patient.full_name }} · Descriptive recording measurements for clinician review.</p>
+</header>
+<div class="nf-assessment-layout">
+  <section class="nf-card">
+    <h2>Assess a recording</h2>
+    <p class="nf-meta">Use a single-speaker mono PCM WAV at 8–48 kHz, 5–180 seconds, up to 20 MB. Keep the task, microphone and environment consistent for comparisons.</p>
+    <p class="nf-meta">Only measurements are saved. Audio and transcript text are processed locally and discarded after the request.</p>
+    <form method="post" enctype="multipart/form-data" novalidate>
+      {% csrf_token %}
+      {{ form.non_field_errors }}
+      {% for field in form %}
+      <div class="nf-field">
+        {% if field.field.widget.input_type == 'checkbox' %}
+        <label>{{ field }} {{ field.label }}</label>
+        {% else %}
+        <label class="nf-label" for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}
+        {% endif %}
+        {% if field.help_text %}<p class="nf-meta">{{ field.help_text }}</p>{% endif %}
+        {% for error in field.errors %}<p class="nf-err" role="alert">{{ error }}</p>{% endfor %}
+      </div>
+      {% endfor %}
+      <button class="nf-btn" type="submit">Measure and save</button>
+    </form>
+  </section>
+  <div class="nf-assessment-side">
+    <section class="nf-card">
+      <p class="nf-eyebrow">Latest saved assessment</p>
+      {% if latest %}
+      <h2>Measurements saved</h2>
+      <p class="nf-meta">{{ latest.created_at|date:"j M Y, H:i" }} · {{ latest.get_language_display }} · {{ latest.task_reference }}</p>
+      {% for flag in latest.quality_flags %}<p class="nf-flash nf-flash--error">{{ flag }}</p>{% endfor %}
+      <dl class="nf-detail-list">{% for label,value in measurement_rows %}<dt>{{ label }}</dt><dd>{{ value }}</dd>{% endfor %}</dl>
+      <h3>Comparison with previous assessment</h3>
+      {% if previous %}<p class="nf-meta">Previous upload: {{ previous.created_at|date:"j M Y, H:i" }}</p>{% endif %}
+      {% for sentence in summary_sentences %}<p>{{ sentence }}</p>{% endfor %}
+      {% else %}<h2>No assessment recorded</h2><p>Upload a recording to create a baseline measurement record.</p>{% endif %}
+      <p class="nf-meta">Low-energy intervals use a fixed −40 dBFS threshold and a minimum duration of 250 ms. They are affected by recording level and noise and are not a validated measure of linguistic pauses or voiced speech.</p>
+      <p class="nf-meta">These measurements do not provide an Alzheimer's classification. Clinical significance requires separate validation and clinician interpretation.</p>
+    </section>
+    <section class="nf-card">
+      <h2>Assessment history</h2><p class="nf-meta">Most recent 20 uploads; dates are upload times.</p>
+      {% for item in history_rows %}
+      <details class="nf-technical-details">
+        <summary>{{ item.assessment.created_at|date:"j M Y, H:i" }} · {{ item.assessment.task_reference }} · {{ item.assessment.get_language_display }}{% if item.assessment.quality_flags %} · Quality notices{% endif %}</summary>
+        <dl class="nf-detail-list">{% for label,value in item.measurements %}<dt>{{ label }}</dt><dd>{{ value }}</dd>{% endfor %}</dl>
+        {% for flag in item.assessment.quality_flags %}<p class="nf-meta">{{ flag }}</p>{% endfor %}
+      </details>
+      {% empty %}<p>No recordings assessed.</p>{% endfor %}
+    </section>
+  </div>
+</div>
+{% endblock %}

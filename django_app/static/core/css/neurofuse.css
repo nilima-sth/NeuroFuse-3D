@@ -1369,3 +1369,15 @@ textarea{resize:none}
 .nf-review-header{flex-wrap:wrap;gap:16px 24px}
 .nf-review-header__actions{display:flex;flex-wrap:wrap;gap:10px;flex-shrink:0;align-items:center}
 .nf-review-header__actions .nf-btn{white-space:nowrap}
+
+/* Keep dashboard glyphs centered inside their badges; earlier theme rules
+   switch these icons to display:block, placing glyphs at the top-left. */
+.nf-dashboard-actions .nf-action-tile > i {
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  flex:0 0 40px;
+  width:40px;
+  height:40px;
+  line-height:1;
+}

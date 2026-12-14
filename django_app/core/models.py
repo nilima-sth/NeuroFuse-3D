@@ -1048,6 +1048,25 @@ class VoiceScreening(models.Model):
         )
 
 
+class VoiceBiomarkerAssessment(models.Model):
+    """Descriptive measurements only; raw audio and transcript are not retained."""
+
+    patient = models.ForeignKey("Patient", on_delete=models.PROTECT, related_name="voice_biomarker_assessments")
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="voice_biomarker_assessments",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    task_reference = models.CharField(max_length=80)
+    language = models.CharField(max_length=10, choices=[("en", "English"), ("ne", "Nepali")])
+    method_version = models.CharField(max_length=30, default="energy-descriptive-v1")
+    measurements = models.JSONField(default=dict)
+    quality_flags = models.JSONField(default=list)
+    comparison_conditions_confirmed = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ["-created_at", "-pk"]
+
+
 class InferenceJob(models.Model):
     """Durable work record for bounded, retryable model execution."""
 

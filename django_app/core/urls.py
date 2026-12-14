@@ -2,6 +2,7 @@ from django.contrib.auth import views as auth_views
 from django.urls import path, reverse_lazy
 
 from . import views
+from .voice_biomarker_views import voice_biomarker_assessments
 
 urlpatterns = [
     path("", views.home, name="home"),
@@ -53,6 +54,7 @@ urlpatterns = [
     path("patients/<int:patient_id>/", views.patient_detail, name="patient_detail"),
     path("patients/<int:patient_id>/edit/", views.patient_edit, name="patient_edit"),
     path("patients/<int:patient_id>/timeline/", views.patient_detail, name="patient_timeline"),
+    path("patients/<int:patient_id>/voice-biomarkers/", voice_biomarker_assessments, name="voice_biomarker_assessments"),
     path("patients/<int:patient_id>/cognitive/new/", views.cognitive_assessment_create, name="cognitive_assessment_create"),
     path("patients/<int:patient_id>/reports/new/", views.report_create, name="report_create"),
     path("evaluations/<int:case_id>/review/", views.evaluation_review, name="evaluation_review"),

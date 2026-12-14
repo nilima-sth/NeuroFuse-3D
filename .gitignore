@@ -56,6 +56,9 @@ django_app/*.db
 django_app/local_settings.py
 ADReSS-IS2020-data/
 voice_features_dataset/
+# Restricted Stream 2 transcripts and locally derived participant tables
+data/voice/
+*.cha
 aligned_clinical_features.csv
 *.dcm
 *.wav
