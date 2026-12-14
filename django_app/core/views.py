@@ -1143,11 +1143,12 @@ def mri_analysis(request):
             })
         fusion_model = form.cleaned_data["inference_pipeline"] == MRICaseForm.PIPELINE_FUSION
         if fusion_model:
-            from ml.mri.fusion_contract import ARTIFACTS, MODEL_NAME, MODEL_VERSION, PIPELINE_VERSION
+            from ml.mri.binary_fusion import MODEL_NAME, MODEL_VERSION, PIPELINE_VERSION, MODEL_SHA256, FUSION_SHA256, TRANSFORM_SHA256, CHECKPOINT_SHA256
 
             case.clinical_data.update({
                 "scan_input_mode": case.clinical_data.get("input_mode", "uploaded"),
                 "input_mode": "fusion_model",
+                "fusion_version": MODEL_VERSION,
                 "original_filename": (
                     getattr(form.cleaned_data.get("scan_file"), "name", "")
                     or case.clinical_data.get("fixture_name", "")
@@ -1177,11 +1178,12 @@ def mri_analysis(request):
                 "source_dataset": case.patient.source_dataset if case.patient else "",
                 "external_subject_id": case.patient.external_subject_id if case.patient else "",
                 "checkpoint_sha256": (
-                    settings.MRI_RESEARCH_128_CHECKPOINT_SHA256 if research_128 or fusion_model else ""
+                    list(CHECKPOINT_SHA256) if fusion_model else settings.MRI_RESEARCH_128_CHECKPOINT_SHA256 if research_128 else ""
                 ),
                 "clinical_features_consumed": not research_128,
-                **({"fusion_sha256": ARTIFACTS["mri_clinical_mmse_model.ubj"],
-                    "transform_sha256": ARTIFACTS["mri_clinical_mmse_transform.json"],
+                **({"fusion_sha256": FUSION_SHA256,
+                    "model_manifest_sha256": MODEL_SHA256,
+                    "transform_sha256": TRANSFORM_SHA256,
                     "mmse_included": True} if fusion_model else {}),
             },
             status=ModelRun.Status.QUEUED,
@@ -2900,6 +2902,8 @@ def report_create(request, patient_id):
 
 # Maps a stored assessment value onto the CSS modifier used by the badges.
 BAND_CSS = {
+    MRICase.AssessmentLevel.NON_IMPAIRED: "none",
+    MRICase.AssessmentLevel.IMPAIRED: "early",
     Patient.Stage.NON_DEMENTED: "none",
     Patient.Stage.EARLY_IMPAIRMENT: "early",
     Patient.Stage.DEMENTIA: "severe",

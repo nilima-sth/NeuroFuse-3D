@@ -362,6 +362,8 @@ class MRICase(models.Model):
         FLAGGED = "flagged", "Needs Review"
 
     class AssessmentLevel(models.TextChoices):
+        NON_IMPAIRED = "non_impaired", "Non-impaired (CDR = 0)"
+        IMPAIRED = "impaired", "Impaired (CDR ≥ 0.5)"
         NON_DEMENTED = "non_demented", "Non-Demented"
         EARLY_IMPAIRMENT = "early_impairment", "Early Impairment"
         DEMENTIA = "dementia", "Dementia (CDR ≥ 1)"

@@ -4,7 +4,7 @@ NeuroFuse-3D is a multimodal AI system for Alzheimer’s disease assessment that
 ## Project layout
 
 - `django_app/`: existing clinician and patient web application, including its original templates, static assets, database migrations, and tests.
-- `ml/` and `configs/`: web inference adapters and model configuration. The legacy MRI path remains the default; the frozen 128³ R4 research model is available as an explicit preprocessed-input option.
+- `ml/` and `configs/`: web inference adapters and model configuration. The local MRI page uses the frozen binary Fusion Model; older adapters remain available for historical cases.
 - `src/mri/`, `scripts/`, and `tests/mri/`: the newer MRI research and training pipeline.
 - `docs/legacy-app/`: documentation carried over with the web application.
 
@@ -25,7 +25,9 @@ Open `http://127.0.0.1:8000/`. `run.sh` uses `.venv-django` when present and sta
 
 The default launcher enables MRI demo mode. Real model inference requires the separately stored, ignored model artifacts listed in `configs/model_manifest.json`; check them with `NEUROFUSE_ENV=local .venv-django/bin/python django_app/manage.py verify_model_artifacts`. See `docs/legacy-app/operations.md` for the old application's operational details.
 
-When the frozen checkpoint exists at `data/processed/.training_runs/resnet34_r4_corrected_weighted_ce/best_checkpoint.pt`, the MRI upload form automatically routes exact 3D 128³ NIfTI inputs to the Research ResNet34 R4 adapter; the technical pipeline selector is not shown to clinicians. Other shapes and repository demo fixtures retain the standard application path. The adapter verifies checkpoint SHA-256 before loading it, but the web worker still does not run the research HD-BET/N4 preprocessing chain. Override the checkpoint location with `MRI_RESEARCH_128_CHECKPOINT`, or disable this local routing with `MRI_RESEARCH_128_ENABLED=0`.
+The local MRI page uses the binary **Fusion Model**: three scratch-trained 128³ ResNet34 checkpoints, averaged MRI probability, and XGBoost with clinical measurements including MMSE. Set `MRI_BINARY_ARTIFACT_DIR` to the frozen bundle directory, or place a local link at `ml/mri/final_models/binary_v1`. The bundle must contain the pinned `model.json`, `thresholds.json`, `preprocessor.json`, `fusion.ubj`, and three CNN checkpoints. Weights remain outside Git.
+
+New MRI cases display **Non-impaired (CDR = 0)** and **Impaired (CDR ≥ 0.5)** probabilities. The classification uses the frozen validation F1 threshold (40.0942% Impaired probability), rather than an automatic 50% cutoff. Raw scans use the existing preprocessing worker; verified preprocessed scans can be reused. Historical three-class cases retain their original model identity and labels. Results require clinician review, a signed report and explicit release before patient access.
 
 ## Checks
 

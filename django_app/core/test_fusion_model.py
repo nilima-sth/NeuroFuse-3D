@@ -10,7 +10,8 @@ import numpy as np
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 
-from ml.mri.fusion_contract import ARTIFACTS, MODEL_NAME, MODEL_VERSION, PIPELINE_VERSION, PREPROCESSING_FINGERPRINT
+from ml.mri.fusion_contract import ARTIFACTS, PREPROCESSING_FINGERPRINT
+from ml.mri.binary_fusion import MODEL_NAME, MODEL_VERSION, PIPELINE_VERSION, FUSION_SHA256
 from ml.mri.fusion_inference import _load_bundle, clinical_frame
 from ml.mri.fusion_preprocessing import _verified_reference, prepare_fusion_scan
 
@@ -146,7 +147,8 @@ class FusionWebIntegrationTests(TestCase):
         self.assertEqual(case.model_run.model_version, MODEL_VERSION)
         self.assertEqual(case.model_run.pipeline_version, PIPELINE_VERSION)
         self.assertTrue(case.model_run.input_snapshot["mmse_included"])
-        self.assertEqual(case.model_run.input_snapshot["fusion_sha256"], ARTIFACTS["mri_clinical_mmse_model.ubj"])
+        self.assertEqual(case.model_run.input_snapshot["fusion_sha256"], FUSION_SHA256)
+        self.assertEqual(case.clinical_data["fusion_version"], MODEL_VERSION)
         self.assertEqual(case.inference_job.status, InferenceJob.Status.QUEUED)
         self.assertEqual(case.model_run.patient_review_status, ModelRun.PatientReviewStatus.PENDING)
 

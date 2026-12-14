@@ -1,4 +1,5 @@
 {% extends "base_nf.html" %}
+{% load nf_humanize %}
 
 {% block title %}{{ case.scan_reference }} · NeuroFuse-3D{% endblock %}
 {% block page_title %}{{ case.scan_reference }}{% endblock %}
@@ -30,7 +31,7 @@
     <p class="nf-eyebrow">Model result</p><h2 class="nf-card-title">Classification</h2>
     {% if case.assessment_level %}
     <p style="margin-bottom:12px;">
-      <span class="nf-badge nf-badge--{% if case.assessment_level == 'non_demented' %}none{% elif case.assessment_level == 'early_impairment' %}early{% else %}severe{% endif %}">
+      <span class="nf-badge nf-badge--{% if case.assessment_level == 'non_demented' or case.assessment_level == 'non_impaired' %}none{% elif case.assessment_level == 'early_impairment' %}early{% else %}severe{% endif %}">
         {{ case.get_assessment_level_display }}
       </span>
     </p>
@@ -56,11 +57,15 @@
     <div style="margin-bottom:12px;">
       <div style="display:flex; justify-content:space-between; margin-bottom:5px; font-size:11.5px;">
         <span style="font-weight:600;">{{ label }}</span>
-        <span style="color:var(--nf-muted);">{{ value|floatformat:3 }}</span>
+        <span style="color:var(--nf-muted);">{{ value|probability_percent }}</span>
       </div>
       <div class="nf-bar"><div class="nf-bar-fill" style="width:{% widthratio value 1 100 %}%"></div></div>
     </div>
     {% endfor %}
+    {% if case.clinical_data.fusion_version == "fusion-binary-v1" %}
+    <p class="nf-meta">Non-impaired: CDR = 0. Impaired: CDR ≥ 0.5, including very mild impairment.</p>
+    <p class="nf-meta">The classification uses the saved validation threshold: {{ case.model_run.output_payload.decision_threshold|probability_percent }} Impaired probability. It may differ from the class with the larger probability.</p>
+    {% endif %}
     {% if case.clinical_data.input_mode == "research_preprocessed_128" %}
     <p class="nf-meta">Research-only R4 result. Its one-time 120-scan test result was 0.518 macro-F1; the Dementia class had only 18 test cases. Do not interpret this output as a diagnosis.</p>
     {% endif %}

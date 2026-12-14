@@ -12,6 +12,8 @@ ASYNC_TIMEOUT_SECONDS = 900
 _EXECUTOR = ThreadPoolExecutor(max_workers=2, thread_name_prefix="mri-predict")
 
 _CLASS_TO_CHOICE = {
+    "Non-impaired": "non_impaired",
+    "Impaired": "impaired",
     "Non_Demented": "non_demented",
     "Early_Impairment": "early_impairment",
     # The frozen legacy artifact uses this historical class name. Its training
@@ -52,12 +54,19 @@ def _predict_with_timeout(scan_path: str, clinical: dict, input_mode: str = "") 
         from ml.mri.fusion_contract import CLINICAL_COLUMN_MAP
         from ml.mri.fusion_inference import predict_fusion
 
+        binary = clinical.get("fusion_version") == "fusion-binary-v1"
+        if binary:
+            from ml.mri.binary_fusion import predict_binary_fusion
+        artifact_options = ({"artifact_dir": settings.MRI_BINARY_ARTIFACT_DIR} if binary else {
+            "artifact_dir": settings.MRI_FUSION_ARTIFACT_DIR,
+            "checkpoint_path": settings.MRI_RESEARCH_128_CHECKPOINT,
+            "expected_sha256": settings.MRI_RESEARCH_128_CHECKPOINT_SHA256,
+        })
+
         future = _EXECUTOR.submit(
-            predict_fusion, nii_path=scan_path,
+            predict_binary_fusion if binary else predict_fusion, nii_path=scan_path,
             clinical={key: value for key, value in clinical.items() if key in CLINICAL_COLUMN_MAP},
-            artifact_dir=settings.MRI_FUSION_ARTIFACT_DIR,
-            checkpoint_path=settings.MRI_RESEARCH_128_CHECKPOINT,
-            expected_sha256=settings.MRI_RESEARCH_128_CHECKPOINT_SHA256,
+            **artifact_options,
             processed_dir=settings.MRI_FUSION_PROCESSED_DIR,
             split_manifest=settings.MRI_FUSION_SPLIT_MANIFEST,
             work_dir=settings.MRI_FUSION_WORK_DIR,

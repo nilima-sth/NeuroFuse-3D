@@ -117,6 +117,9 @@ MRI_FUSION_ARTIFACT_DIR = Path(
     os.environ.get("MRI_FUSION_ARTIFACT_DIR", "").strip() or REPO_ROOT / "ml/mri/final_models/fusion_v1"
 )
 MRI_FUSION_PROCESSED_DIR = REPO_ROOT / "data/processed"
+MRI_BINARY_ARTIFACT_DIR = Path(
+    os.environ.get("MRI_BINARY_ARTIFACT_DIR", "").strip() or REPO_ROOT / "ml/mri/final_models/binary_v1"
+)
 MRI_FUSION_SPLIT_MANIFEST = REPO_ROOT / "data/manifests/mri_training_split.csv"
 MRI_FUSION_WORK_DIR = Path(os.environ.get("MRI_FUSION_WORK_DIR", "").strip() or MEDIA_ROOT / ".fusion_preprocessing")
 MRI_FUSION_PREPROCESS_PYTHON = Path(
