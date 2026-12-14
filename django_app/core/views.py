@@ -3153,10 +3153,7 @@ def patient_reports(request):
         model_run__status=ModelRun.Status.COMPLETE,
         model_run__patient_review_status=ModelRun.PatientReviewStatus.RELEASED,
     ).select_related("patient", "user", "model_run", "model_run__patient_reviewed_by")[:20]
-    reports = Report.objects.filter(
-        patient=patient,
-        status=Report.Status.SIGNED,
-    ).select_related("patient", "evaluation_case", "clinician")[:10] if patient else Report.objects.none()
+    reports = _patient_released_reports(request.user)[:20]
 
     return render_page(
         request,
@@ -3169,6 +3166,41 @@ def patient_reports(request):
             "reports": reports,
         },
     )
+
+
+def _patient_released_reports(user):
+    """Expose only the signed report associated with an active clinician release."""
+    runs = ModelRun.objects.filter(
+        patient__user=user, status=ModelRun.Status.COMPLETE,
+        patient_review_status=ModelRun.PatientReviewStatus.RELEASED,
+    ).select_related("patient_reviewed_by")
+    report_ids = set()
+    for run in runs:
+        reports = Report.objects.filter(patient_id=run.patient_id,
+                                        evaluation_case_id=run.evaluation_case_id,
+                                        clinician_id=run.patient_reviewed_by_id,
+                                        status=Report.Status.SIGNED)
+        selected_id = run.output_payload.get("released_report_id")
+        if selected_id:
+            report_ids.update(reports.filter(pk=selected_id).values_list("pk", flat=True))
+        elif run.patient_reviewed_at:
+            # Releases made before report linking was added retain their signed version.
+            reports = reports.filter(signed_at__lte=run.patient_reviewed_at)
+            if run.finished_at:
+                reports = reports.filter(signed_at__gte=run.finished_at)
+            report = reports.order_by("-signed_at", "-version").first()
+            if report:
+                report_ids.add(report.pk)
+    return Report.objects.filter(pk__in=report_ids).select_related("patient", "clinician", "evaluation_case")
+
+
+@login_required(login_url="login")
+@require_GET
+def patient_report_detail(request, report_id):
+    report = get_object_or_404(_patient_released_reports(request.user), pk=report_id)
+    response = render_page(request, "pages/patient_report_detail.html", "patient_reports", {"report": report})
+    response["Cache-Control"] = "private, no-store"
+    return response
 
 
 @login_required(login_url="login")
@@ -3205,11 +3237,17 @@ def model_run_patient_release(request, run_id):
         run.patient_reviewed_by = request.user
         run.patient_reviewed_at = timezone.now()
         run.patient_review_note = request.POST.get("review_note", "").strip()[:2000]
+        if signed_report and action == "release":
+            run.output_payload = {**run.output_payload, "released_report_id": signed_report.pk}
+        elif action == "withhold":
+            run.output_payload = {key: value for key, value in run.output_payload.items()
+                                  if key != "released_report_id"}
         run.save(update_fields=[
             "patient_review_status",
             "patient_reviewed_by",
             "patient_reviewed_at",
             "patient_review_note",
+            "output_payload",
         ])
         AuditEvent.objects.create(
             actor=request.user,

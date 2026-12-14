@@ -1,4 +1,5 @@
 {% extends "base_nf.html" %}
+{% load nf_humanize %}
 
 {% block title %}Reports · NeuroFuse-3D{% endblock %}
 {% block page_title %}Reports{% endblock %}
@@ -42,7 +43,7 @@
         <div style="flex:1; min-width:0;">
           <div class="nf-list-title">{{ case.get_assessment_level_display|default:case.get_status_display }}</div>
           <div class="nf-list-sub">{{ case.scan_reference }} · {{ case.scan_date|date:"j M Y" }}</div>
-          {% if case.probabilities %}<div class="nf-list-note">Probabilities: {% for label, value in case.probabilities.items %}{{ label|cut:"_" }} {{ value|floatformat:3 }}{% if not forloop.last %}, {% endif %}{% endfor %}</div>{% endif %}
+          {% if case.probabilities %}<div class="nf-list-note">Probabilities: {% for label, value in case.probabilities.items %}{{ label|cut:"_" }} {{ value|probability_percent }}{% if not forloop.last %}, {% endif %}{% endfor %}</div>{% endif %}
         </div>
         <span class="nf-status">Clinician reviewed</span>
       </li>
@@ -79,10 +80,10 @@
   {% if reports %}
   <div class="nf-table-wrap">
     <table class="nf-table">
-      <thead><tr><th>Updated</th><th>Type</th><th>Clinician</th><th>Status</th></tr></thead>
+      <thead><tr><th>Updated</th><th>Type</th><th>Clinician</th><th>Status</th><th>Report</th></tr></thead>
       <tbody>
         {% for report in reports %}
-        <tr><td>{{ report.updated_at|date:"j M Y" }}</td><td>{{ report.report_type }}</td><td>{{ report.clinician.get_full_name|default:report.clinician.username }}</td><td>{{ report.get_status_display }}</td></tr>
+        <tr><td>{{ report.updated_at|date:"j M Y" }}</td><td>{{ report.report_type }}</td><td>{{ report.clinician.get_full_name|default:report.clinician.username }}</td><td>{{ report.get_status_display }}</td><td><a class="nf-btn nf-btn--ghost" href="{% url 'patient_report_detail' report.id %}">Open report</a></td></tr>
         {% endfor %}
       </tbody>
     </table>

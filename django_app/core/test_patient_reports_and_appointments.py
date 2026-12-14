@@ -169,6 +169,7 @@ class PatientReportsTests(TestCase):
             clinician=self.doctor,
             status=Report.Status.SIGNED,
             interpretation="Clinician signed interpretation.",
+            signed_at=mri_run.patient_reviewed_at,
         )
         Report.objects.create(
             patient=self.patient,
