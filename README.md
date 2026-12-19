@@ -1,128 +1,182 @@
 # NeuroFuse-3D
 
-A multimodal decision-support system for Alzheimer's disease assessment. It combines 3D brain MRI,
-structured clinical measurements and descriptive speech measurements in a clinician and patient web application.
+**MRI and clinical assessment support in one clinician and patient application.**
 
-Project owner: Nilima Shrestha.
+NeuroFuse-3D brings together an MRI preprocessing and training pipeline,
+a frozen MRI + clinical fusion model, and descriptive speech measurements. Clinicians can manage
+assigned patient records, review assessment results, and sign reports before releasing results to patients.
 
-## Overview
+The model predicts **CDR-defined impairment**. It is a research prototype for clinician review;
+its output does not establish an Alzheimer's diagnosis.
 
-The current model is a binary **Fusion Model** that separates **Non-impaired (CDR = 0)** from
-**Impaired (CDR >= 0.5)**:
+## What the project delivers
 
-- three 3D ResNet34 networks, trained from scratch on 128x128x128 scans, whose probabilities are averaged;
-- an XGBoost model that combines that MRI probability with clinical measurements including MMSE;
-- a decision threshold of 0.40094, frozen from validation data rather than a default 50% cutoff.
+| Part | Current capability |
+| --- | --- |
+| Clinician workspace | Assigned patient records, MRI submissions, clinical assessments, appointments, and reports |
+| Patient workspace | Released reports, appointments, reminders, wellness records, games, and profile information |
+| Stream 1: MRI + clinical | Three 3D ResNet34 checkpoints and an XGBoost fusion model; two output probabilities |
+| Stream 2: speech | Recording duration, internal quiet intervals, and optional transcript word-rate measurements |
+| Research workflow | Dataset alignment, MRI preprocessing/QC, subject-level cross-validation, and frozen-model evaluation |
+| Release workflow | Clinician review, signed report, and explicit release before patient access to AI results |
 
-Results are decision support only. They need clinician review, a signed report and explicit release before a patient sees them.
+Stream 2 does not currently provide a disease classifier. In future, the stream 2 will be useful as well. Earlier three-class MRI experiments and other research and features are historical; see the [application history](docs/archive/application-development-history.md).
 
-## Project status
+## System at a glance
 
-- Binary MRI + clinical Fusion Model: frozen, externally evaluated once (see Results).
-- Django clinician and patient application: working, including the review, sign-off and release workflow.
-- Speech: descriptive measurements only. There is no deployed speech classifier and no diagnostic accuracy is claimed.
-- The earlier three-class work is retired and archived in `docs/archive/`.
+```mermaid
+flowchart LR
+    MRI["T1 MRI"] --> Prep["Preprocessing and QC"]
+    Prep --> CNN["3 ResNet34 checkpoints"]
+    CNN --> Average["Average MRI probability"]
+    Clinical["Clinical measurements, including MMSE"] --> Fusion["XGBoost fusion"]
+    Average --> Fusion
+    Fusion --> Review["Clinician review and signed report"]
+    Review --> Release["Explicit patient release"]
+    Audio["Speech recording"] --> Speech["Separate descriptive measurements"]
+    Speech --> Review
+```
 
-## Architecture
+Speech measurements are reviewed separately; they are not inputs to the current MRI fusion model.
+Read [Architecture.md](Architecture.md) for component responsibilities and data flows.
 
-See [Architecture.md](Architecture.md) for the component and data-flow diagrams.
+## Results
 
-- `django_app/`: Django application (models, views, templates, migrations, tests)
-- `ml/`: application-facing inference and artifact verification (`ml/mri/`, `ml/voice/`)
-- `src/mri/`: MRI research code (preprocessing, training, binary protocol, fusion, evaluation)
-- `scripts/`: command-line entry points; `scripts/research/` holds one-off preprocessing experiments
-- `configs/`: versioned settings and the model artifact manifest
-- `models/`: local model artifacts (ignored by Git); see `models/README.md`
-- `tests/`: research tests; Django tests are in `django_app/core/`
-- `docs/`: documentation; `docs/results/` shareable aggregate results; `docs/voice-code-map.md` speech code map
-- `docs/archive/` and `docs/legacy-app/`: historical material about retired features. It does not describe the current system (see the notice in `docs/legacy-app/README.md`)
+| Model | OASIS-3 development accuracy | Selected ADNI external accuracy |
+| --- | ---: | ---: |
+| MRI only | 65.58% | 64.95% |
+| Clinical only | 81.07% | 78.87% |
+| MRI + clinical fusion | 80.36% | 79.90% |
 
-## Setup
+Development estimates use **801 participants**, five outer folds, and three repeats. They are
+cross-validation estimates, not training accuracy. The external evaluation used **194 QC-approved
+ADNI participants**, with the model and thresholds frozen before scoring. Seven clinical features
+were unavailable in ADNI, so its clinical and fusion results represent partial-feature transfer.
 
-Use Python 3.10-3.12. From the repository root:
+Fusion sensitivity/specificity on ADNI were **73.20% / 86.60%**. Its 95% accuracy interval was
+**74.23–85.05%**. Clinical-only performance was similar; these comparisons do not establish an
+incremental clinical benefit from MRI.
 
+- [Development protocol and full metrics](docs/results/binary-development-evaluation.md)
+- [External evaluation, confusion matrices, and limitations](docs/results/binary-external-evaluation.md)
+
+## Project organization
+
+```
+NeuroFuse-3D/
+├── README.md                             # Project overview, setup, usage, and results
+├── Architecture.md                       # System components and data-flow diagrams
+├── pyproject.toml                        # Python package metadata and tool configuration
+├── requirements.txt                      # MRI research and preprocessing dependencies
+├── requirements-django.txt               # Django application and inference dependencies
+├── run.sh                                # Starts the local web server and MRI worker
+├── .gitignore                            # Excludes private data and generated files
+│
+├── django_app/                           # Clinician and patient web application
+│   ├── manage.py                         # Django management commands
+│   ├── mindful_curator/                  # Project configuration, main URLs, and server entry points
+│   │   └── settings/                     # Local, test, and production settings
+│   ├── core/                             # Application models, views, forms, permissions, and tests
+│   │   ├── migrations/                   # Versioned database schema changes
+│   │   ├── services/                     # Patient workflows, inference jobs, and report services
+│   │   ├── ml/                           # Connects Django MRI jobs to the fusion model
+│   │   └── management/commands/          # Worker, demo setup, and artifact verification commands
+│   ├── templates/                        # HTML pages and reusable interface components
+│   ├── static/                           # CSS, JavaScript, icons, and interface images
+│   └── .env.example                      # Configuration template without real credentials
+│
+├── src/
+│   └── mri/                              # MRI preparation, training, fusion, and evaluation
+│       ├── dataset/                      # Scan discovery and MRI-to-clinical matching
+│       ├── preprocessing/                # Brain extraction, correction, cropping, and quality checks
+│       ├── training/                     # Dataset loaders and participant-level splits
+│       ├── binary/                       # ResNet34 training, cross-validation, and frozen evaluation
+│       └── fusion/                       # Clinical matching and feature preprocessing
+│
+├── ml/                                   # Application inference and existing speech modules
+│   ├── artifacts.py                      # Model manifest and integrity verification
+│   ├── mri/                              # Binary fusion inference and scan preparation adapters
+│   └── voice/                            # Speech measurements, research, and legacy screening modules
+│
+├── configs/                              # Versioned pipeline configuration
+│   ├── mri_preprocessing.yaml            # MRI preprocessing and QC parameters
+│   ├── mri_binary.yaml                   # Binary development protocol and training settings
+│   └── model_manifest.json               # Expected model files, checksums, and runtime requirements
+│
+├── scripts/                              # Dataset, preprocessing, training, and speech entry points
+│   └── research/                         # Crop-size and bounding-box investigation scripts
+│
+├── models/
+│   ├── README.md                         # Model bundle installation and verification instructions
+│   └── artifacts/                        # Local trained models; contents excluded from Git
+│       └── binary_v1/                    # Frozen CNN checkpoints, XGBoost, and preprocessing metadata
+│
+├── tests/                                # Research tests; Django tests are inside django_app/core/
+│   ├── mri/                              # Dataset, preprocessing, training, and evaluation tests
+│   └── voice/                            # Synthetic audio and speech measurement tests
+│
+├── docs/
+│   ├── README.md                         # Documentation index and recommended reading order
+│   ├── phase1_mri_preprocessing.md       # Dataset preparation and preprocessing methods
+│   ├── stream2-biomarker-feasibility.md  # Speech methods, demonstration, and limitations
+│   ├── voice-code-map.md                 # Responsibilities of the speech modules
+│   ├── testing.md                        # Test results, skipped checks, and verification limits
+│   ├── results/                          # Development and external evaluation reports
+│   │   └── figures/                      # Fusion confusion matrix in PNG and SVG formats
+│   ├── reference/                        # Aggregate clinical-table exploration
+│   └── archive/                          # Two summaries of earlier model and application work
+│
+├── data/                                 # Private local datasets and metadata; excluded from Git
+│   ├── raw/                              # Raw MRI intake and source archives
+│   ├── processed/                        # Prepared scans, QC metadata, and local research outputs
+│   ├── manifests/                        # Participant/scan manifests and split records
+│   ├── source_metadata/                  # Restricted source clinical tables
+│   └── reference/                        # Private reference tables used for local clinical autofill
+├── mri_data_original/                    # Existing original MRI collection; excluded from Git
+└── outputs/                              # Generated local outputs; excluded from Git
+```
+
+Local datasets and model artifacts are shown for context; they are not supplied by a Git clone.
+Binary training and final evaluation outputs use an external workspace.
+See the [documentation guide](docs/README.md) for details.
+
+## Local setup
+
+Use Python **3.10–3.12**. Run the following from the repository root.
 ```bash
 python3 -m venv .venv-django
 .venv-django/bin/python -m pip install --index-url https://download.pytorch.org/whl/cpu 'torch==2.13.0+cpu' 'torchvision==0.28.0+cpu'
 .venv-django/bin/python -m pip install -r requirements-django.txt
+cp django_app/.env.example django_app/.env
 NEUROFUSE_ENV=local .venv-django/bin/python django_app/manage.py migrate
 NEUROFUSE_ENV=local .venv-django/bin/python django_app/manage.py createsuperuser
-```
-
-The research pipeline (`src/mri`, `scripts`, `tests`) uses a separate environment with `requirements.txt`.
-Optionally copy `django_app/.env.example` to `django_app/.env` for local values. Never commit real credentials or patient data.
-
-## Usage
-
-```bash
 ./run.sh
 ```
 
-Open `http://127.0.0.1:8000/`. `run.sh` starts the web server and the inference worker. Set `PYTHON_EXE` to choose another interpreter.
-
-Binary MRI training and evaluation:
+For a separate research environment:
 
 ```bash
-python scripts/run_mri_binary.py --help
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python scripts/run_mri_binary.py --help
 ```
 
-The protocol requires an output workspace **outside** the repository and rejects one inside it.
+## Using the application
 
-## Tests
+1. Sign in as an approved clinician or an administrator with appropriate access.
+2. Open **Patients**, create or select an assigned patient, and submit an MRI with clinical inputs.
+3. Review the queued case after the worker finishes. Inspect both probabilities and clinical context.
+4. Write and sign the clinician report, then explicitly release the result when appropriate.
+5. Use a separate browser profile or private session to demonstrate the linked patient account.
+6. Open **Speech measurements** from a patient record for the separate speech workflow.
+
+## Checks and reproducibility
 
 ```bash
 NEUROFUSE_ENV=test .venv-django/bin/python django_app/manage.py check
 NEUROFUSE_ENV=test .venv-django/bin/python django_app/manage.py test core --noinput
-NEUROFUSE_ENV=local .venv-django/bin/python django_app/manage.py verify_model_artifacts
-PYTHONPATH=src:. .venv/bin/python -m pytest tests -q
-```
-
-The XGBoost binary tests need the pinned Django environment:
-
-```bash
+PYTHONPATH=src:. .venv/bin/python -m pytest tests -q -rs
 PYTHONPATH=src:. .venv-django/bin/python -m unittest discover -s tests/mri -t tests/mri -p 'test_binary_*.py'
+NEUROFUSE_ENV=local .venv-django/bin/python django_app/manage.py verify_model_artifacts
 ```
-
-Tests use synthetic data. A few tests skip when restricted data or optional packages are unavailable.
-
-## Data access
-
-Development data (OASIS scans and participant metadata) is restricted. It is stored locally under `data/` and
-`mri_data_original/`, is ignored by Git, and must not be committed, copied into documentation or shared.
-Access must be requested from the data provider. The speech dataset is also not included, and its training
-workflow is not runnable without it.
-
-## Model artifact requirements
-
-The frozen binary bundle is not stored in Git. Place it at `models/artifacts/binary_v1/` (or set
-`MRI_BINARY_ARTIFACT_DIR`). It must contain `model.json`, `thresholds.json`, `preprocessor.json`, `fusion.ubj`
-and `cnn_0.pt`, `cnn_1.pt`, `cnn_2.pt`. The application verifies exact SHA-256 hashes before loading and refuses
-a modified file. Full details are in `models/README.md`. Model bytes must never be edited.
-
-## Results
-
-External evaluation on 194 ADNI participants (one-time, locked): fusion ROC AUC 0.856 and accuracy 79.9%;
-clinical-only ROC AUC 0.858; MRI-only ROC AUC 0.758. The fusion model performs about as well as clinical
-data alone, so MMSE and the other clinical inputs carry most of the signal. Details, intervals and caveats are in
-[docs/results/binary-external-evaluation.md](docs/results/binary-external-evaluation.md).
-
-## Limitations
-
-- Retrospective CDR-defined impairment, not a clinical diagnosis or prospective validation.
-- Clinical and fusion results on ADNI used partial features (7 of 17 clinical inputs were missing).
-- One external cohort, class-balanced, so accuracy is not a deployment estimate.
-- MRI adds little beyond clinical measurements in current results.
-- Speech output is descriptive and has no validated diagnostic threshold.
-
-## Contribution workflow
-
-The fellowship workflow uses `develop` as the integration branch.
-
-1. Branch from the latest `develop` for each piece of work, for example `feature/<short-name>`.
-2. Make small, focused commits with a clear one-line message.
-3. Run the checks in the Tests section and include or update tests for what you changed.
-4. Open a pull request into `develop` and ask for a review. Someone other than the author reviews and merges it; do not merge your own pull request.
-5. Do not push directly to `main` or `develop`. Changes reach `main` only through a separately reviewed pull request.
-6. Keep the files in a training workspace's hash lock (`src/mri/binary/*.py`, `scripts/run_mri_binary.py`,
-   `configs/mri_binary.yaml`, parts of `src/mri/training/` and `src/mri/fusion/`) unchanged unless a new protocol is intended.
-7. Do not commit data, scans, audio, databases, `.env` files, checkpoints or participant-level predictions.
+Read [docs/testing.md](docs/testing.md)
