@@ -1,0 +1,66 @@
+%%{init: {'flowchart': {'curve': 'linear', 'useMaxWidth': false}}}%%
+flowchart TB
+
+    subgraph L1["1. Presentation Layer (Frontend)"]
+        direction LR
+        CDASH["Clinician Dashboard<br/>(Django Templates / HTML / CSS)"]
+        PDASH["Patient Dashboard<br/>(Django Templates / HTML / CSS)"]
+    end
+
+    subgraph L2["2. Application Layer (Backend)"]
+        direction TB
+        ROUTER["NeuroFuse-3D Core Router<br/>(Django Views & Controllers)"]
+        QUEUE["Inference Job Queue<br/>(SELECT FOR UPDATE SKIP LOCKED,<br/>retry & stale-job recovery)"]
+        INTEG["Artefact Integrity Verification<br/>(SHA-256 + size + pinned version)"]
+    end
+
+    subgraph L3["3. Machine Learning Engine (Dual-Stream)"]
+        direction LR
+
+        subgraph S1["Stream 1: Neuroimaging & Clinical"]
+            direction TB
+            PRE["3D MRI Preprocessing<br/>(HD-BET, N4, 96 cubed crop)"]
+            CNN["3D ResNet34 Extractor<br/>(3 class probabilities)"]
+            TAB["Clinical Tabular Formatter<br/>(17 variables: Age, MMSE, APOE, ...)"]
+            FUSE["Sparse-Aware XGBoost<br/>Late Fusion (20 columns)"]
+            PRE --> CNN --> FUSE
+            TAB --> FUSE
+        end
+
+        subgraph S2["Stream 2: Speech & Linguistic"]
+            direction TB
+            SFS["Speech Feature Store<br/>(Xunfei held-out set)"]
+            RETR["Case Retrieval & Imputation<br/>(14-feature vector)"]
+            LXGB["Linguistic XGBoost Classifier<br/>(train-split held-out fit)"]
+            SFS --> RETR --> LXGB
+        end
+    end
+
+    subgraph L4["4. Data & Storage Layer"]
+        direction LR
+        WDB[("Model Weights DB<br/>(.pt / .pkl artefacts)")]
+        PDB[("Patient & Clinical DB<br/>(SQLite / PostgreSQL)")]
+    end
+
+    subgraph L5["5. Decision Output"]
+        REPORT["Clinical Decision Support Report<br/>(3-stage staging + speech risk,<br/>reported in parallel sections)"]
+    end
+
+    CDASH -->|MRI & Clinical Uploads,<br/>Evaluation Case Selection| ROUTER
+    PDASH -->|Wellness Data & Game Interactions| ROUTER
+
+    ROUTER --> QUEUE
+    QUEUE -->|Raw MRI .nii| PRE
+    ROUTER -->|Case identifier| RETR
+    ROUTER <-->|Fetch / Save Patient Data| PDB
+    PDB -->|Clinical variables| TAB
+
+    ROUTER --> INTEG
+    WDB -->|Model artefacts| INTEG
+    INTEG -.->|Verified CNN weights| CNN
+    INTEG -.->|Verified XGBoost weights| FUSE
+    INTEG -.->|Verified linguistic weights| LXGB
+
+    FUSE -->|Stream 1 staging + confidence| REPORT
+    LXGB -->|Stream 2 risk probability| REPORT
+    REPORT -->|Renders results| CDASH

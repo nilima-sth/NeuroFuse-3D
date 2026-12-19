@@ -1,0 +1,29 @@
+%%{init: {'flowchart': {'curve': 'linear', 'useMaxWidth': false}}}%%
+flowchart TB
+
+    subgraph EXT["Upstream corpus preparation (external to NeuroFuse-3D)"]
+        direction TB
+        AUD["ADReSS / DementiaBank<br/>Cognitive Task Recordings"]
+        ASR(("A.1<br/>Commercial ASR<br/>Xunfei / ALiYun / Tencent"))
+        LING(("A.2<br/>Linguistic Feature<br/>Extraction"))
+        ACOU(("A.3<br/>Acoustic Feature<br/>Extraction"))
+        CSV[("Provider Feature Files<br/>98 columns x 3 providers")]
+
+        AUD --> ASR
+        ASR -->|Transcript| LING
+        AUD -->|Waveform| ACOU
+        LING -->|12 linguistic measures<br/>POS ratios, lexical density,<br/>information units| CSV
+        ACOU -->|2 acoustic measures<br/>speech rate, voiced rate| CSV
+    end
+
+    subgraph SYS["NeuroFuse-3D system boundary"]
+        direction TB
+        D6[("D6: Speech Feature Store<br/>Xunfei held-out set")]
+        P51(("5.1<br/>Case Feature<br/>Retrieval"))
+        P52(("5.2<br/>Linguistic XGBoost<br/>Classifier"))
+
+        D6 -->|Pre-extracted feature record| P51
+        P51 -->|14-feature vector| P52
+    end
+
+    CSV -.->|Offline import<br/>selected provider only| D6

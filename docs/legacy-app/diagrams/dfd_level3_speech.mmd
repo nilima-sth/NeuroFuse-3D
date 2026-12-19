@@ -1,0 +1,29 @@
+%%{init: {'flowchart': {'curve': 'linear', 'useMaxWidth': false}}}%%
+flowchart TB
+
+    CLIN["Clinician"]
+    D6[("D6: Speech Feature Store<br/>Xunfei train / test splits")]
+    D4[("D4: Inference DB")]
+
+    B(("5.0.1<br/>Held-Out Model Build<br/>(cached, train split only)"))
+
+    P11(("5.1.1<br/>Case Lookup<br/>by identifier"))
+    P12(("5.1.2<br/>Numeric Coercion<br/>& Median Imputation"))
+
+    P21(("5.2.1<br/>Standardisation<br/>(fitted scaler)"))
+    P22(("5.2.2<br/>XGBoost Probability<br/>Estimation"))
+    P23(("5.2.3<br/>Thresholding &<br/>Result Assembly"))
+
+    D6 -->|Train split, 108 rows| B
+    B -->|Fitted scaler, medians,<br/>model, split accuracy| P12
+    B -->|Fitted scaler| P21
+    B -->|Trained classifier| P22
+
+    CLIN -->|Evaluation case identifier| P11
+    D6 -->|Test split, 48 rows| P11
+    P11 -->|Matched feature row| P12
+    P12 -->|14-feature vector<br/>12 linguistic + 2 acoustic| P21
+    P21 -->|Scaled feature vector| P22
+    P22 -->|Calibrated probability| P23
+    P23 -->|Predicted label, probability,<br/>ground truth, non-diagnostic notice| CLIN
+    P23 -->|Speech risk probability| D4

@@ -1,0 +1,39 @@
+%%{init: {'flowchart': {'curve': 'linear', 'useMaxWidth': false}}}%%
+flowchart LR
+
+    %% ---------- External Entity ----------
+    CLIN["Clinician"]
+
+    %% ---------- Data Stores ----------
+    D2[("D2: Patient DB")]
+    D3[("D3: Temp File Buffer")]
+    D4[("D4: Inference DB")]
+    D5[("D5: Model Weights<br/>& Artefact Store")]
+    D6[("D6: Speech<br/>Feature Store")]
+
+    %% ---------- Stream 1: MRI + Clinical ----------
+    P41(("4.1<br/>MRI Preprocessing<br/>HD-BET / N4 / Crop-Pad"))
+    P42(("4.2<br/>3D ResNet34<br/>Extractor"))
+    P43(("4.3<br/>Clinical Vector<br/>Formatter"))
+    P44(("4.4<br/>Sparse-Aware<br/>XGBoost Fusion"))
+
+    D3  -->|Raw MRI .nii| P41
+    P41 -->|96 x 96 x 96 voxel tensor| P42
+    D5  -->|ResNet34 weights| P42
+    P42 -->|3 class probabilities| P44
+
+    D2  -->|17 clinical variables<br/>Age, MMSE, APOE, ...| P43
+    P43 -->|17-element clinical vector| P44
+
+    D5  -->|XGBoost fusion weights| P44
+    P44 -->|3-stage staging + confidence<br/>20 fused columns| D4
+
+    %% ---------- Stream 2: Speech ----------
+    P51(("5.1<br/>Case Feature<br/>Retrieval"))
+    P52(("5.2<br/>Linguistic XGBoost<br/>Classifier"))
+
+    CLIN -->|Evaluation case identifier| P51
+    D6   -->|Pre-extracted feature record| P51
+    P51  -->|14-feature vector<br/>12 linguistic + 2 acoustic| P52
+    D5   -->|Linguistic model weights| P52
+    P52  -->|Speech risk probability| D4

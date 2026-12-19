@@ -1,0 +1,66 @@
+%%{init: {'flowchart': {'curve': 'linear', 'useMaxWidth': false}}}%%
+flowchart LR
+
+    %% ---------- External Entities ----------
+    CLIN["Clinician"]
+    PAT["Patient"]
+
+    %% ---------- Processes ----------
+    P1(("1.0<br/>Handle Login"))
+    P2(("2.0<br/>Appointment<br/>Handler"))
+    P3(("3.0<br/>Data Ingestion<br/>& Validator"))
+    P4(("4.0<br/>Stream 1<br/>Coordinator"))
+    P41(("4.1<br/>MRI Fusion<br/>Engine"))
+    P5(("5.0<br/>Stream 2<br/>Coordinator"))
+    P51(("5.1<br/>Speech<br/>Classifier"))
+    P6(("6.0<br/>Report<br/>Generator"))
+    P7(("7.0<br/>Wellness<br/>Handler"))
+
+    %% ---------- Data Stores ----------
+    D1[("D1: Auth DB")]
+    D2[("D2: Patient DB")]
+    D3[("D3: Temp File Buffer")]
+    D4[("D4: Inference DB")]
+    D6[("D6: Speech Feature Store")]
+    D7[("D7: Report & Provenance Store")]
+
+    %% ---------- Authentication ----------
+    CLIN -->|Login Credentials| P1
+    PAT  -->|Login Credentials| P1
+    P1   -->|Auth Credentials| D1
+    D1   -->|Session Validation| P1
+
+    %% ---------- Ingestion ----------
+    CLIN -->|MRI Volume & Clinical Variables| P3
+    P3   -->|Unprocessed MRI Volume| D3
+    P3   -->|Clinical Tabular Data| D2
+
+    %% ---------- Stream 1 ----------
+    D3  -->|Raw 3D MRI .nii| P4
+    D2  -->|Clinical Data| P4
+    P4  -->|Preprocessed MRI & Clinical Vector| P41
+    P41 -->|Class Probabilities & Staging Prediction| P4
+    P4  -->|Stream 1 Inference Results| D4
+
+    %% ---------- Stream 2 ----------
+    CLIN -->|Evaluation Case Selection| P5
+    D6   -->|Pre-extracted Feature Vector| P5
+    P5   -->|Case Feature Vector| P51
+    P51  -->|Risk Probability & Predicted Label| P5
+    P5   -->|Predicted Probabilities| D4
+
+    %% ---------- Reporting ----------
+    D4   -->|Aggregated Patient Scores| P6
+    D2   -->|Patient Record Data| P6
+    P6   -->|Report Record & Provenance Metadata| D7
+    P6   -->|Clinical Report & Visualisations| CLIN
+
+    %% ---------- Appointments ----------
+    PAT -->|Appointment Request| P2
+    P2  -->|Appointment Data| D2
+    P2  -->|Appointment Status| PAT
+
+    %% ---------- Wellness ----------
+    PAT -->|Daily Wellness Log & Exercise Results| P7
+    P7  -->|Wellness Records| D2
+    P7  -->|Wellness Summary & Reminders| PAT

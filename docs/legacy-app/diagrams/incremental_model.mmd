@@ -1,0 +1,36 @@
+flowchart LR
+    classDef stage fill:#d9ead3,stroke:#6aa84f,stroke-width:1px,color:#1a1a1a
+    classDef product fill:#b6d7a8,stroke:#38761d,stroke-width:2px,color:#1a1a1a
+
+    subgraph INC1[" "]
+        direction LR
+        R1(["Requirements"]) --> A1(["Analysis"]) --> D1(["Design"]) --> C1(["Coding"]) --> T1(["Testing"]) --> P1["Increment 1<br/>Foundation<br/><small>Auth · roles · schema · app shell</small>"]
+    end
+
+    subgraph INC2[" "]
+        direction LR
+        R2(["Requirements"]) --> A2(["Analysis"]) --> D2(["Design"]) --> C2(["Coding"]) --> T2(["Testing"]) --> P2["Increment 2<br/>Clinical Workflows<br/><small>Patients · dashboards · scheduling</small>"]
+    end
+
+    subgraph INC3[" "]
+        direction LR
+        R3(["Requirements"]) --> A3(["Analysis"]) --> D3(["Design"]) --> C3(["Coding"]) --> T3(["Testing"]) --> P3["Increment 3<br/>ML Integration<br/><small>MRI staging · speech screening</small>"]
+    end
+
+    subgraph INC4[" "]
+        direction LR
+        R4(["Requirements"]) --> A4(["Analysis"]) --> D4(["Design"]) --> C4(["Coding"]) --> T4(["Testing"]) --> P4["Increment 4<br/>Provenance &amp; Reporting<br/><small>Audit · PDF reports · integrity</small>"]
+    end
+
+    subgraph INC5[" "]
+        direction LR
+        R5(["Requirements"]) --> A5(["Analysis"]) --> D5(["Design"]) --> C5(["Coding"]) --> T5(["Testing"]) --> P5["Final System<br/>NeuroFuse-3D<br/><small>Validated · documented</small>"]
+    end
+
+    P1 -.->|"First Iteration"| R2
+    P2 -.->|"Second Iteration"| R3
+    P3 -.->|"Third Iteration"| R4
+    P4 -.->|"Fourth Iteration"| R5
+
+    class R1,A1,D1,C1,T1,R2,A2,D2,C2,T2,R3,A3,D3,C3,T3,R4,A4,D4,C4,T4,R5,A5,D5,C5,T5 stage
+    class P1,P2,P3,P4,P5 product
