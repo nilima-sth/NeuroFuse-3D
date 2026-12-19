@@ -6,9 +6,11 @@ from .services.voice_biomarkers import measure_upload
 
 class VoiceBiomarkerForm(forms.Form):
     recording = forms.FileField(label="Single-speaker recording", widget=forms.ClearableFileInput(attrs={"accept": ".wav"}))
-    task_reference = forms.CharField(
-        max_length=80, initial="picture-description-1", label="Task / prompt reference",
-        help_text="Use the same reference only when the exact same task and prompt are repeated.",
+    demo_recording = forms.BooleanField(
+        required=False, label="This is the synthetic demo recording for testing, not a patient's voice."
+    )
+    picture_confirmed = forms.BooleanField(
+        label="I confirm this recording describes the Cookie Jar picture shown above."
     )
     language = forms.ChoiceField(choices=[("en", "English"), ("ne", "Nepali")])
     transcript = forms.CharField(
@@ -22,12 +24,27 @@ class VoiceBiomarkerForm(forms.Form):
         required=False, label="For comparison: same prompt, microphone, placement and recording conditions as the previous sample.",
     )
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, allow_demo=False, **kwargs):
         super().__init__(*args, **kwargs)
+        self.allow_demo = allow_demo
+        if allow_demo:
+            for name in ("picture_confirmed", "single_speaker_confirmed", "consent_confirmed"):
+                self.fields[name].required = False
+        else:
+            self.fields.pop("demo_recording")
         apply_shared_styles(self)
 
     def clean(self):
         cleaned = super().clean()
+        is_demo = self.allow_demo and cleaned.get("demo_recording", False)
+        if is_demo:
+            if cleaned.get("transcript"):
+                self.add_error("transcript", "Leave the transcript empty for synthetic demo sound.")
+            cleaned["comparison_conditions_confirmed"] = False
+        else:
+            for name in ("picture_confirmed", "single_speaker_confirmed", "consent_confirmed"):
+                if not cleaned.get(name) and name in self.fields and name not in self.errors:
+                    self.add_error(name, "Confirm this before saving a patient recording.")
         if cleaned.get("transcript") and cleaned.get("language") != "en":
             self.add_error("transcript", "Word-count estimation currently accepts an English transcript only.")
         if not self.errors and cleaned.get("recording"):

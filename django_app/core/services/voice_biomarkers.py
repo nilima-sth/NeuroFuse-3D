@@ -6,6 +6,8 @@ import wave
 from django.core.exceptions import ValidationError
 
 METHOD_VERSION = "energy-descriptive-v1"
+COOKIE_JAR_PROMPT_ID = "cookie-jar-picture-v1"
+SYNTHETIC_DEMO_PROMPT_ID = "synthetic-tone-demo-v1"
 MAX_BYTES = 20 * 1024 * 1024
 
 
@@ -49,6 +51,10 @@ def measure_upload(upload, transcript=""):
 
 def comparison_summary(current, previous):
     """No change threshold or diagnostic interpretation; conditions are explicit."""
+    if current.measurements.get("demo_recording"):
+        return ["Synthetic demo recording: this result is for checking the upload and measurement flow only."]
+    if previous is not None and previous.measurements.get("demo_recording"):
+        return ["The previous recording was a synthetic demo, so no patient comparison was made."]
     if current.quality_flags:
         return ["Recording quality limits comparison. Review the quality notices and collect another sample."]
     if previous is None:
@@ -73,14 +79,42 @@ def comparison_summary(current, previous):
 def display_measurements(metrics):
     rows = [
         ("Recording duration", f"{metrics['recording_seconds']:.1f} seconds"),
-        ("Sample rate", f"{metrics['sample_rate_hz']} Hz"),
-        ("Low-energy proportion", f"{metrics['low_energy_fraction'] * 100:.1f}%"),
-        ("Time above energy threshold", f"{metrics['above_threshold_seconds']:.1f} seconds"),
-        ("Internal low-energy intervals", str(metrics["internal_low_energy_intervals"])),
-        ("Internal low-energy intervals per minute", f"{metrics['low_energy_intervals_per_minute']:.1f}"),
-        ("Clipped samples", f"{metrics['clipping_fraction'] * 100:.2f}%"),
+        ("Quiet portions of the recording", f"{metrics['low_energy_fraction'] * 100:.1f}%"),
+        ("Quiet stretches between louder parts", str(metrics["internal_low_energy_intervals"])),
     ]
+    if metrics.get("longest_internal_low_energy_seconds") is not None:
+        rows.append(("Longest quiet stretch between louder parts", f"{metrics['longest_internal_low_energy_seconds']:.1f} seconds"))
     if metrics.get("words_per_minute") is not None:
-        rows += [("Transcript word count (approximate)", str(metrics["word_count"])),
+        rows += [("Words in supplied transcript (approximate)", str(metrics["word_count"])),
                  ("Transcript words per recording minute", f"{metrics['words_per_minute']:.1f}")]
     return rows
+
+
+def clinician_explanation(metrics, quality_flags):
+    """Plain-language, non-diagnostic context for the measurements actually made."""
+    if metrics.get("demo_recording"):
+        return ["This file contains synthetic sound, not speech. Its measurements only show that the upload and processing flow works."]
+    if quality_flags:
+        return [
+            "Recording quality may affect these numbers. Check the notices below and consider collecting another sample before comparing visits."
+        ]
+    notes = []
+    longest = metrics.get("longest_internal_low_energy_seconds")
+    if longest is None:
+        notes.append("This older assessment does not include the length of its longest quiet stretch.")
+    elif longest > 0:
+        notes.append(
+            f"The longest quiet stretch between louder parts lasted {longest:.1f} seconds. "
+            "It could reflect thinking time, a break in the task, or recording conditions. "
+            "Ask about the context; this is not a diagnosis."
+        )
+    else:
+        notes.append("No internal quiet stretch met this measurement rule. This does not rule out a communication concern.")
+    if metrics.get("words_per_minute") is not None:
+        notes.append(
+            "The supplied transcript gives an approximate word count per recording minute. "
+            "Compare it only with the same speaking task and similar recording conditions."
+        )
+    else:
+        notes.append("No transcript was supplied, so this assessment does not measure word count or word choice.")
+    return notes

@@ -127,6 +127,9 @@ def process_job(job_id):
                     )
                 })
                 model_run.output_payload["pipeline"] = prediction["pipeline"]
+                for key in ("decision_threshold", "threshold_objective"):
+                    if key in prediction:
+                        model_run.output_payload[key] = prediction[key]
             model_run.save(update_fields=[
                 "status", "finished_at", "quality_control", "output_payload",
             ])

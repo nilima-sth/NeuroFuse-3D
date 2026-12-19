@@ -116,7 +116,7 @@ class ClinicalDomainTests(TestCase):
         self.assertEqual(timeline.status_code, 200)
         self.assertContains(timeline, "Cognitive assessment")
 
-    def test_evidence_board_flags_missing_cognition_and_modality_mismatch(self):
+    def test_review_queue_flags_missing_cognition_and_links_to_patient(self):
         case = active_evaluation_case(self.patient, self.doctor)
         MRICase.objects.create(
             patient=self.patient,
@@ -126,13 +126,14 @@ class ClinicalDomainTests(TestCase):
             scan_date="2026-08-18",
             scan_file="mri_scans/board.nii.gz",
             status=MRICase.Status.COMPLETE,
-            assessment_level=MRICase.AssessmentLevel.EARLY_IMPAIRMENT,
+            assessment_level=MRICase.AssessmentLevel.IMPAIRED,
         )
         self.client.force_login(self.doctor)
-        response = self.client.get(reverse("evaluation_review", args=[case.pk]))
+        response = self.client.get(reverse("screening_review_queue"))
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Cognitive assessment has not been recorded")
-        self.assertContains(response, "Review recommended")
+        self.assertContains(response, reverse("patient_detail", args=[self.patient.pk]))
+        self.assertNotContains(response, f"/evaluations/{case.pk}/review/")
 
     def test_report_detail_can_be_opened_and_signed_only_with_interpretation(self):
         case = active_evaluation_case(self.patient, self.doctor)

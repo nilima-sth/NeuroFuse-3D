@@ -1,13 +1,22 @@
-# Clinical Data Exploration -- OASIS-3 UDS Tables
+# OASIS-3 clinical tables: exploration reference
+
+This is an aggregate exploration of the available source-table snapshot, not the final binary
+cohort. Each table contains repeated visits, so table rows are not unique development participants.
+The binary modelling cohort contains 801 selected participants; see the
+[development report](../results/binary-development-evaluation.md).
+
+Participant and session examples have been removed. Column names, aggregate counts, and missingness
+summaries are retained from the earlier exploration; no private source data was reprocessed here.
 
 ## `OASIS3_UDSa1_participant_demo.csv`
+
 - **Rows:** 8499  **Columns:** 14
 - **All columns:** `OASISID`, `OASIS_session_label`, `days_to_visit`, `age at visit`, `REASON`, `REFER`, `LEARNED`, `PRESTAT`, `PRESPART`, `LIVSIT`, `LIVSITUA`, `INDEPEND`, `RESIDENC`, `MARISTAT`
 
 **Missing values (top 15 by % missing):**
 
 | Column | Missing Count | Missing % |
-|---|---|---|
+| --- | --- | --- |
 | `LEARNED` | 8303 | 97.69% |
 | `REFER` | 7543 | 88.75% |
 | `PRESTAT` | 7185 | 84.54% |
@@ -27,24 +36,25 @@
 
 **Candidate high-value features:**
 
-| Feature | Column(s) checked | Status |
-|---|---|---|
+| Feature | Column(s) checked | Status | Aggregate summary |
+| --- | --- | --- | --- |
 | Age | `age at visit` | present, 0.0% missing | n=8499  min=42.50  mean=74.39  max=100.55  std=8.49 |
-| Sex | SEX, sex | NOT PRESENT |
-| Education (years) | EDUC, educ | NOT PRESENT |
-| APOE | APOE, apoe, NPAPOE | NOT PRESENT |
-| Subject/session keys | `OASISID` | present, 0.0% missing | value_counts(top5)={'OAS30446': 32, 'OAS30936': 31, 'OAS30393': 30, 'OAS30675': 30, 'OAS30194': 28} |
-| Subject/session keys | `OASIS_session_label` | present, 0.0% missing | value_counts(top5)={'OAS30001_UDSa1_d0000': 1, 'OAS30001_UDSa1_d0339': 1, 'OAS30001_UDSa1_d0722': 1, 'OAS30001_UDSa1_d1106': 1, 'OAS30001_UDSa1_d1456': 1} |
+| Sex | SEX, sex | NOT PRESENT | — |
+| Education (years) | EDUC, educ | NOT PRESENT | — |
+| APOE | APOE, apoe, NPAPOE | NOT PRESENT | — |
+| Subject/session keys | `OASISID` | present, 0.0% missing | Identifier values omitted |
+| Subject/session keys | `OASIS_session_label` | present, 0.0% missing | Identifier values omitted |
 | Subject/session keys | `days_to_visit` | present, 0.0% missing | n=8499  min=0.00  mean=2048.00  max=12334.00  std=1901.43 |
 
 ## `OASIS3_UDSb4_cdr.csv`
+
 - **Rows:** 8626  **Columns:** 23
 - **All columns:** `OASISID`, `OASIS_session_label`, `days_to_visit`, `age at visit`, `MMSE`, `memory`, `orient`, `judgment`, `commun`, `homehobb`, `perscare`, `CDRSUM`, `CDRTOT`, `dx1_code`, `dx2_code`, `dx3_code`, `dx4_code`, `dx5_code`, `dx1`, `dx2`, `dx3`, `dx4`, `dx5`
 
 **Missing values (top 15 by % missing):**
 
 | Column | Missing Count | Missing % |
-|---|---|---|
+| --- | --- | --- |
 | `dx5_code` | 8561 | 99.25% |
 | `dx4_code` | 8378 | 97.12% |
 | `dx3_code` | 7745 | 89.79% |
@@ -65,8 +75,8 @@
 
 **Candidate high-value features:**
 
-| Feature | Column(s) checked | Status |
-|---|---|---|
+| Feature | Column(s) checked | Status | Aggregate summary |
+| --- | --- | --- | --- |
 | Global CDR | `CDRTOT` | present, 0.01% missing | n=8625  min=0.00  mean=0.19  max=3.00  std=0.40 |
 | CDR Sum of Boxes | `CDRSUM` | present, 0.07% missing | n=8620  min=0.00  mean=0.93  max=18.00  std=2.25 |
 | MMSE (duplicated here) | `MMSE` | present, 11.98% missing | n=7593  min=0.00  mean=28.11  max=30.00  std=3.02 |
@@ -76,18 +86,19 @@
 | CDR Community Affairs subscore | `commun` | present, 0.07% missing | n=8620  min=0.00  mean=0.15  max=3.00  std=0.41 |
 | CDR Home/Hobbies subscore | `homehobb` | present, 0.07% missing | n=8620  min=0.00  mean=0.17  max=3.00  std=0.44 |
 | CDR Personal Care subscore | `perscare` | present, 0.07% missing | n=8620  min=0.00  mean=0.08  max=3.00  std=0.33 |
-| Subject/session keys | `OASISID` | present, 0.0% missing | value_counts(top5)={'OAS30446': 32, 'OAS30936': 31, 'OAS30393': 30, 'OAS30675': 30, 'OAS30194': 28} |
-| Subject/session keys | `OASIS_session_label` | present, 0.0% missing | value_counts(top5)={'OAS30001_UDSb4_d0000': 1, 'OAS30001_UDSb4_d0339': 1, 'OAS30001_UDSb4_d0722': 1, 'OAS30001_UDSb4_d1106': 1, 'OAS30001_UDSb4_d1456': 1} |
+| Subject/session keys | `OASISID` | present, 0.0% missing | Identifier values omitted |
+| Subject/session keys | `OASIS_session_label` | present, 0.0% missing | Identifier values omitted |
 | Subject/session keys | `days_to_visit` | present, 0.0% missing | n=8626  min=-39520.00  mean=2031.11  max=12334.00  std=1951.17 |
 
 ## `OASIS3_UDSc1_cognitive_assessments.csv`
+
 - **Rows:** 7924  **Columns:** 107
 - **All columns:** `OASISID`, `OASIS_session_label`, `days_to_visit`, `age at visit`, `PSY019`, `PSY021`, `SIM`, `ANIMALS`, `VEG`, `mentcont`, `asscmem`, `srtfree`, `srttotal`, `digfor`, `digback`, `digsym`, `tma`, `tmb`, `bnt`, `LOGIMEM`, `MEMUNITS`, `lettnum`, `simon`, `simonnumber`, `switchCV`, `switchmixed`, `switch`, `inform`, `logmem`, `pairs`, `block`, `lmdelay`, `line`, `slosson`, `DIGIF`, `DIGIB`, `TRAILA`, `PSY003`, `udsbentc`, `udsbentd`, `udsbenrs`, `udsverfc`, `udsverfn`, `udsvernf`, `udsverlc`, `udsverlr`, `udsverln`, `udsvertn`, `udsverte`, `udsverti`, `craftvrs`, `crafturs`, `craftdvr`, `craftdre`, `craftdti`, `craftcue`, `minttots`, `minttotw`, `mintscng`, `mintscnc`, `mintpcng`, `mintpcnc`, `digforct`, `digforsl`, `digbacct`, `digbacls`, `place_r`, `numsym`, `mocacomp`, `mocareas`, `mocaloc`, `mocalan`, `mocalanx`, `mocavis`, `mocahear`, `mocatots`, `mocatrai`, `mocacube`, `mocacloc`, `mocaclon`, `mocacloh`, `mocanami`, `mocaregi`, `mocadigi`, `mocalett`, `mocaser7`, `mocarepe`, `mocaflue`, `mocaabst`, `mocarecn`, `mocarecc`, `mocarecr`, `mocaordt`, `mocaormo`, `mocaoryr`, `mocaordy`, `mocaorpl`, `mocaorct`, `trigram`, `spatial`, `trailb`, `srt1f`, `srt1c`, `srt2f`, `srt2c`, `srt3f`, `srt3c`
 
 **Missing values (top 15 by % missing):**
 
 | Column | Missing Count | Missing % |
-|---|---|---|
+| --- | --- | --- |
 | `DIGIB` | 7924 | 100.0% |
 | `DIGIF` | 7924 | 100.0% |
 | `mocareas` | 7924 | 100.0% |
@@ -108,9 +119,9 @@
 
 **Candidate high-value features:**
 
-| Feature | Column(s) checked | Status |
-|---|---|---|
-| MMSE | MMSE | NOT PRESENT |
+| Feature | Column(s) checked | Status | Aggregate summary |
+| --- | --- | --- | --- |
+| MMSE | MMSE | NOT PRESENT | — |
 | MoCA total | `mocatots` | present, 67.21% missing | n=2598  min=4.00  mean=25.02  max=30.00  std=3.99 |
 | Logical Memory (immediate) | `LOGIMEM` | present, 48.14% missing | n=4109  min=0.00  mean=12.51  max=25.00  std=5.14 |
 | Logical Memory (immediate) | `logmem` | present, 88.12% missing | n=941  min=3.00  mean=29.98  max=44.00  std=6.60 |
@@ -130,18 +141,19 @@
 | Selective Reminding (free/total recall) | `srtfree` | present, 12.59% missing | n=6926  min=0.00  mean=29.09  max=48.00  std=8.14 |
 | Selective Reminding (free/total recall) | `srttotal` | present, 12.63% missing | n=6923  min=3.00  mean=47.02  max=48.00  std=3.63 |
 | Boston Naming Test | `bnt` | present, 39.69% missing | n=4779  min=0.00  mean=53.70  max=60.00  std=7.67 |
-| Subject/session keys | `OASISID` | present, 0.0% missing | value_counts(top5)={'OAS30446': 31, 'OAS30936': 30, 'OAS30393': 29, 'OAS30675': 28, 'OAS31155': 28} |
-| Subject/session keys | `OASIS_session_label` | present, 0.0% missing | value_counts(top5)={'OAS30637_psychometrics_d1920': 2, 'OAS30673_psychometrics_d5301': 2, 'OAS30735_psychometrics_d4683': 2, 'OAS30748_psychometrics_d3710': 2, 'OAS31040_psychometrics_d2263': 2} |
+| Subject/session keys | `OASISID` | present, 0.0% missing | Identifier values omitted |
+| Subject/session keys | `OASIS_session_label` | present, 0.0% missing | Identifier values omitted |
 | Subject/session keys | `days_to_visit` | present, 0.0% missing | n=7924  min=-996.00  mean=2008.71  max=11641.00  std=1871.67 |
 
 ## `OASIS3_UDSd1_diagnoses.csv`
+
 - **Rows:** 8499  **Columns:** 149
 - **All columns:** `OASISID`, `OASIS_session_label`, `days_to_visit`, `age at visit`, `WHODIDDX`, `NORMCOG`, `DEMENTED`, `MCIAMEM`, `MCIAPLUS`, `MCIAPLAN`, `MCIAPATT`, `MCIAPEX`, `MCIAPVIS`, `MCINON1`, `MCIN1LAN`, `MCIN1ATT`, `MCIN1EX`, `MCIN1VIS`, `MCINON2`, `MCIN2LAN`, `MCIN2ATT`, `MCIN2EX`, `MCIN2VIS`, `IMPNOMCI`, `PROBAD`, `PROBADIF`, `POSSAD`, `POSSADIF`, `DLB`, `DLBIF`, `VASC`, `VASCIF`, `VASCPS`, `VASCPSIF`, `ALCDEM`, `ALCDEMIF`, `DEMUN`, `DEMUNIF`, `FTD`, `FTDIF`, `PPAPH`, `PPAPHIF`, `PNAPH`, `SEMDEMAN`, `SEMDEMAG`, `PPAOTHR`, `PSP`, `PSPIF`, `CORT`, `CORTIF`, `HUNT`, `HUNTIF`, `PRION`, `PRIONIF`, `MEDS`, `MEDSIF`, `DYSILL`, `DYSILLIF`, `DEP`, `DEPIF`, `OTHPSY`, `OTHPSYIF`, `DOWNS`, `DOWNSIF`, `PARK`, `STROKE`, `STROKIF`, `HYCEPH`, `HYCEPHIF`, `BRNINJ`, `BRNINJIF`, `NEOP`, `NEOPIF`, `COGOTH`, `COGOTHIF`, `COGOTH2`, `COGOTH2F`, `COGOTH3`, `COGOTH3F`, `hiv`, `dxmethod`, `amndem`, `pca`, `ppasyn`, `ppasynt`, `ftdsyn`, `lbdsyn`, `namndem`, `amylpet`, `amylcsf`, `fdgad`, `hippatr`, `taupetad`, `csftau`, `fdgftld`, `tpetftld`, `mrftld`, `datscan`, `othbiom`, `imaglinf`, `imaglac`, `imagmach`, `imagmich`, `imagmwmh`, `imagewmh`, `admut`, `ftldmut`, `othmut`, `alzdis`, `alzdisif`, `lbdis`, `lbdif`, `msa`, `msaif`, `ftldmo`, `ftldmoif`, `ftldnos`, `ftldnoif`, `ftldsubt`, `cvd`, `cvdif`, `prevstk`, `strokdec`, `stkimag`, `infnetw`, `infwmh`, `esstrem`, `esstreif`, `brnincte`, `epilep`, `epilepif`, `neopstat`, `hivif`, `othcog`, `othcogif`, `deptreat`, `bipoldx`, `bipoldif`, `schizop`, `schizoif`, `anxiet`, `anxietif`, `delir`, `delirif`, `ptsddx`, `ptsddxif`, `alcabuse`, `impsub`, `impsubif`
 
 **Missing values (top 15 by % missing):**
 
 | Column | Missing Count | Missing % |
-|---|---|---|
+| --- | --- | --- |
 | `hivif` | 8499 | 100.0% |
 | `ftldmoif` | 8499 | 100.0% |
 | `msaif` | 8499 | 100.0% |
@@ -162,8 +174,8 @@
 
 **Candidate high-value features:**
 
-| Feature | Column(s) checked | Status |
-|---|---|---|
+| Feature | Column(s) checked | Status | Aggregate summary |
+| --- | --- | --- | --- |
 | Normal cognition flag | `NORMCOG` | present, 9.85% missing | n=7662  min=0.00  mean=0.76  max=1.00  std=0.43 |
 | Dementia flag | `DEMENTED` | present, 77.93% missing | n=1876  min=0.00  mean=0.74  max=2.00  std=0.44 |
 | Amnestic MCI (memory) flag | `MCIAMEM` | present, 94.36% missing | n=479  min=0.00  mean=0.17  max=1.00  std=0.38 |
@@ -174,16 +186,15 @@
 | MCI (any subtype) flags | `IMPNOMCI` | present, 94.31% missing | n=484  min=0.00  mean=0.54  max=2.00  std=0.51 |
 | Probable/Possible AD flags | `PROBAD` | present, 86.69% missing | n=1131  min=0.00  mean=0.61  max=1.00  std=0.49 |
 | Probable/Possible AD flags | `POSSAD` | present, 94.61% missing | n=458  min=0.00  mean=0.43  max=1.00  std=0.50 |
-| Subject/session keys | `OASISID` | present, 0.0% missing | value_counts(top5)={'OAS30446': 32, 'OAS30936': 31, 'OAS30393': 30, 'OAS30675': 30, 'OAS30194': 28} |
-| Subject/session keys | `OASIS_session_label` | present, 0.0% missing | value_counts(top5)={'OAS30001_UDSd1_d0000': 1, 'OAS30001_UDSd1_d0339': 1, 'OAS30001_UDSd1_d0722': 1, 'OAS30001_UDSd1_d1106': 1, 'OAS30001_UDSd1_d1456': 1} |
+| Subject/session keys | `OASISID` | present, 0.0% missing | Identifier values omitted |
+| Subject/session keys | `OASIS_session_label` | present, 0.0% missing | Identifier values omitted |
 | Subject/session keys | `days_to_visit` | present, 0.0% missing | n=8499  min=0.00  mean=2048.00  max=12334.00  std=1901.43 |
 
 ## Cross-File Join Keys
+
 | File | Unique OASISID | Rows | Rows/Subject (repeat visits) |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | `OASIS3_UDSa1_participant_demo.csv` | 1340 | 8499 | 6.34 |
 | `OASIS3_UDSb4_cdr.csv` | 1378 | 8626 | 6.26 |
 | `OASIS3_UDSc1_cognitive_assessments.csv` | 1340 | 7924 | 5.91 |
 | `OASIS3_UDSd1_diagnoses.csv` | 1340 | 8499 | 6.34 |
-
-All four files share `OASISID` + `OASIS_session_label` (+ `days_to_visit`) as the natural join key -- each row is one UDS visit for one subject, so a merge should join on subject+session (nearest-visit-in-time to the MRI scan date), not just subject, since these are longitudinal repeated-measures tables.

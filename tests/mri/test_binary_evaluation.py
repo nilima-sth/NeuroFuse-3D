@@ -10,6 +10,9 @@ import pandas as pd
 from mri.binary.evaluation import binary_metrics, fit_tabular, predict_tabular, select_threshold, subject_intervals
 from mri.fusion.clinical import ALL_CLINICAL_FEATURES
 
+# The XGBoost-based tests need the pinned environment (numpy 1.26.4, pandas 2.3.3, scikit-learn 1.5.2, xgboost 3.1.2).
+XGB_HINT = "PYTHONPATH=src:. .venv-django/bin/python -m unittest discover -s tests/mri -t tests/mri -p 'test_binary_*.py'"
+
 
 class BinaryEvaluationTests(unittest.TestCase):
     def test_threshold_comes_from_validation_f1_and_can_differ_from_half(self):
@@ -42,7 +45,7 @@ class BinaryEvaluationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             subject_intervals(pd.concat([frame, frame.iloc[:1]]), ("fusion",), samples=2, confidence=.95, seed=42)
 
-    @unittest.skipUnless(importlib.util.find_spec("xgboost"), "XGBoost is required for the tabular integration check")
+    @unittest.skipUnless(importlib.util.find_spec("xgboost"), "XGBoost not installed here; run in .venv-django: " + XGB_HINT)
     def test_tabular_models_keep_mmse_and_reject_validation_fitting(self):
         rows = []
         for i in range(24):

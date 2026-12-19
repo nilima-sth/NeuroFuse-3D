@@ -1,0 +1,21 @@
+C4Container
+    title NeuroFuse-3D architecture
+
+    Person(clinician, "Clinician")
+    Person(patient, "Patient")
+
+    System_Boundary(app, "NeuroFuse-3D application") {
+        Container(web, "Django application", "Python", "Patient records, reports and speech measurements")
+        ContainerDb(database, "Database", "SQLite / PostgreSQL", "Records, MRI jobs and results")
+        Container(worker, "MRI worker", "Python", "Preprocessing and fusion predictions")
+        ContainerDb(models, "Saved models", "Local files", "Frozen CNN and XGBoost models")
+    }
+
+    System_Ext(research, "Model development", "Data preparation, training and evaluation")
+
+    Rel(clinician, web, "Uses")
+    Rel(patient, web, "Views released reports")
+    Rel(web, database, "Reads and saves records")
+    Rel(worker, database, "Claims jobs and saves results")
+    Rel(worker, models, "Loads")
+    Rel(research, models, "Produces model files")

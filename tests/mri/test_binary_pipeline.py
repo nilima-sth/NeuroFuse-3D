@@ -14,6 +14,9 @@ from mri.binary.protocol import partition_plan
 from mri.binary.protocol import sha256
 from mri.fusion.clinical import ALL_CLINICAL_FEATURES
 
+# The XGBoost-based tests need the pinned environment (numpy 1.26.4, pandas 2.3.3, scikit-learn 1.5.2, xgboost 3.1.2).
+XGB_HINT = "PYTHONPATH=src:. .venv-django/bin/python -m unittest discover -s tests/mri -t tests/mri -p 'test_binary_*.py'"
+
 
 class BinaryPipelineTests(unittest.TestCase):
     def test_locked_protocol_detects_metadata_changes(self):
@@ -36,7 +39,7 @@ class BinaryPipelineTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             pipeline.aligned_probability(frame, source.assign(oasis_id=["x", "b"]))
 
-    @unittest.skipUnless(importlib.util.find_spec("xgboost"), "XGBoost is required for the fold integration check")
+    @unittest.skipUnless(importlib.util.find_spec("xgboost"), "XGBoost not installed here; run in .venv-django: " + XGB_HINT)
     def test_outer_held_labels_do_not_change_thresholds_or_fitted_models(self):
         frame = pd.DataFrame([{**{feature:float(i % 4 + 1) for feature in ALL_CLINICAL_FEATURES},
                                "oasis_id":f"p{i}", "relative_path":f"{i}.nii.gz",
@@ -88,7 +91,7 @@ class BinaryPipelineTests(unittest.TestCase):
                 with self.assertRaises(FileExistsError):
                     pipeline.evaluate_once(workspace, path, workspace, "unused")
 
-    @unittest.skipUnless(importlib.util.find_spec("xgboost"), "XGBoost is required for the orchestration integration check")
+    @unittest.skipUnless(importlib.util.find_spec("xgboost"), "XGBoost not installed here; run in .venv-django: " + XGB_HINT)
     def test_complete_run_freezes_models_reclaims_fold_weights_and_resumes_without_refitting(self):
         frame = pd.DataFrame([{**{feature:float(i % 4 + 1) for feature in ALL_CLINICAL_FEATURES},
                                "oasis_id":f"p{i}", "relative_path":f"{i}.nii.gz",

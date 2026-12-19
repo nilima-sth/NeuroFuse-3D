@@ -1,0 +1,20 @@
+{% extends "base_nf.html" %}
+{% block title %}Your clinical report · NeuroFuse-3D{% endblock %}
+{% block page_title %}Your clinical report{% endblock %}
+{% block page_actions %}<a class="nf-btn nf-btn--ghost" href="{% url 'patient_reports' %}">Back to reports</a>{% endblock %}
+{% block content %}
+<header class="nf-page-section-intro">
+  <p class="nf-eyebrow">Signed and released by your clinician</p>
+  <h1>{{ report.report_type }}</h1>
+  <p>{{ report.patient.full_name }} · {{ report.clinician.get_full_name|default:report.clinician.username }} · Version {{ report.version }} · Signed {{ report.signed_at|date:"j M Y H:i" }}</p>
+  <button class="nf-btn nf-btn--ghost" type="button" onclick="window.print()">Print report</button>
+</header>
+<article class="nf-report-document">
+  <section class="nf-report-section"><h2>Clinical history summary</h2><p>{{ report.clinical_summary|default:"Not recorded."|linebreaksbr }}</p></section>
+  <section class="nf-report-section"><h2>Findings</h2><p>{{ report.findings|default:"Not recorded."|linebreaksbr }}</p></section>
+  <section class="nf-report-section nf-report-section--clinician"><h2>Clinician interpretation</h2><p>{{ report.interpretation|default:"Not recorded."|linebreaksbr }}</p></section>
+  <section class="nf-report-section"><h2>Recommendations</h2><p>{{ report.recommendations|default:"Not recorded."|linebreaksbr }}</p></section>
+  <section class="nf-report-section"><h2>Follow-up</h2><p>{{ report.follow_up|default:"Not recorded."|linebreaksbr }}</p></section>
+  <section class="nf-report-section"><h2>Limitations</h2><p>{{ report.limitations|default:"Model evidence requires interpretation by your clinician."|linebreaksbr }}</p></section>
+</article>
+{% endblock %}

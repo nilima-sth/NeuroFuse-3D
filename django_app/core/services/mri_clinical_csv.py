@@ -6,7 +6,7 @@ from pathlib import Path
 
 from django.conf import settings
 
-from ml.mri.preprocessing.clinical_features import CLINICAL_FIELDS
+from ml.mri.shared import CLINICAL_FIELDS
 
 
 RESEARCH_COLUMN_MAP = {

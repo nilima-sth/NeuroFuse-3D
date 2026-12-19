@@ -34,7 +34,7 @@ class ModelResultReleaseTests(TestCase):
             scan_date=timezone.localdate(),
             scan_file="mri_scans/release.nii.gz",
             status=MRICase.Status.COMPLETE,
-            assessment_level=MRICase.AssessmentLevel.EARLY_IMPAIRMENT,
+            assessment_level=MRICase.AssessmentLevel.IMPAIRED,
             probabilities={"Early_Impairment": 0.8},
         )
         self.voice_run = self._run(ModelRun.Modality.VOICE, "Voice release model")
@@ -107,7 +107,7 @@ class ModelResultReleaseTests(TestCase):
         self.client.force_login(self.patient_user)
         reports = self.client.get(reverse("patient_reports"))
         self.assertContains(reports, "RELEASE-MRI-001")
-        self.assertContains(reports, "Early Impairment")
+        self.assertContains(reports, "Impaired (CDR ≥ 0.5)")
         self.assertNotContains(reports, reverse("mri_case_detail", args=[self.mri_case.pk]))
 
     def test_mri_release_requires_a_signed_clinician_report(self):
@@ -186,6 +186,48 @@ class ModelResultReleaseTests(TestCase):
             event_type="model_result_withheld",
             object_id=str(self.mri_run.pk),
         ).exists())
+
+
+    def test_released_report_opens_with_full_signed_content_for_linked_patient(self):
+        url = reverse("patient_report_detail", args=[self.signed_report.pk])
+        self.client.force_login(self.patient_user)
+        self.assertEqual(self.client.get(url).status_code, 404)
+        self._release(self.mri_run)
+        self.mri_run.refresh_from_db()
+        self.assertEqual(self.mri_run.output_payload["released_report_id"], self.signed_report.pk)
+        self.client.force_login(self.patient_user)
+        self.assertContains(self.client.get(reverse("patient_reports")), url)
+        response = self.client.get(url)
+        self.assertContains(response, self.signed_report.interpretation)
+        self.assertContains(response, "Print report")
+        self.assertIn("no-store", response["Cache-Control"])
+        self.assertNotContains(response, "Sign report")
+        self.assertEqual(self.client.post(url, {"interpretation": "changed"}).status_code, 405)
+        other = make_user("other-report-reader@example.com")
+        self.client.force_login(other)
+        self.assertEqual(self.client.get(url).status_code, 404)
+        self._release(self.mri_run, action="withhold")
+        self.client.force_login(self.patient_user)
+        self.assertEqual(self.client.get(url).status_code, 404)
+        self.assertNotContains(self.client.get(reverse("patient_reports")), url)
+
+    def test_new_signed_version_is_not_visible_until_explicitly_released(self):
+        self._release(self.mri_run)
+        newer = Report.objects.create(patient=self.patient, evaluation_case=self.evaluation,
+                                      clinician=self.doctor, status=Report.Status.SIGNED,
+                                      version=2, interpretation="Not released yet.", signed_at=timezone.now())
+        self.client.force_login(self.patient_user)
+        self.assertEqual(self.client.get(reverse("patient_report_detail", args=[newer.pk])).status_code, 404)
+        self.assertNotContains(self.client.get(reverse("patient_reports")), reverse("patient_report_detail", args=[newer.pk]))
+
+    def test_existing_release_without_report_pointer_uses_report_signed_at_release(self):
+        self._release(self.mri_run)
+        self.mri_run.refresh_from_db()
+        self.mri_run.output_payload.pop("released_report_id")
+        self.mri_run.save(update_fields=["output_payload"])
+        self.client.force_login(self.patient_user)
+        self.assertContains(self.client.get(reverse("patient_report_detail", args=[self.signed_report.pk])),
+                            self.signed_report.interpretation)
 
     def test_other_clinician_cannot_release_result(self):
         self.client.force_login(self.other_doctor)

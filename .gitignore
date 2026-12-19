@@ -98,3 +98,7 @@ htmlcov/
 .DS_Store
 .vscode/
 .idea/
+
+# Frozen model bundles are copied here locally and never committed
+models/artifacts/*
+!models/artifacts/.gitkeep

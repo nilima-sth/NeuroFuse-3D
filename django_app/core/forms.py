@@ -4,17 +4,16 @@ from pathlib import Path
 from django import forms
 from django.contrib.auth.forms import AuthenticationForm, UserCreationForm
 from django.contrib.auth.models import User
+from django.db import transaction
 from django.utils import timezone
+from PIL import Image, UnidentifiedImageError
 
 from .models import (
     Appointment,
-    CareProfile,
     ClinicalFeatureSnapshot,
-    ClinicalReview,
     CognitiveAssessment,
-    DoctorVisit,
+    DoctorProfile,
     EvaluationCase,
-    HealthNote,
     MRICase,
     Patient,
     Report,
@@ -24,7 +23,7 @@ from .models import (
 )
 from .services.access import is_approved_doctor, patients_for_doctor
 from .services.model_inputs import encode_sex_for_mri
-from .validators import nifti_spatial_shape, validate_mri_upload, validate_voice_upload
+from .validators import validate_mri_upload, validate_voice_upload
 
 BASE_INPUT_CLASS = "nf-control"
 TEXTAREA_CLASS = "nf-control nf-control--textarea"
@@ -378,85 +377,9 @@ class ReminderForm(forms.ModelForm):
             raise forms.ValidationError("Choose a future reminder time.")
         return value
 
-
-class CareProfileForm(forms.ModelForm):
-    next_checkup = forms.DateTimeField(
-        required=False,
-        input_formats=["%Y-%m-%dT%H:%M"],
-        widget=DateTimeLocalInput(),
-    )
-
-    class Meta:
-        model = CareProfile
-        fields = [
-            "patient_name",
-            "caregiver_name",
-            "caregiver_contact",
-            "family_contact_name",
-            "family_contact",
-            "doctor_name",
-            "doctor_contact",
-            "next_checkup",
-            "doctor_advice",
-            "home_address",
-            "clinic_address",
-            "hospital_address",
-            "alert_threshold",
-        ]
-        widgets = {
-            "doctor_advice": forms.Textarea(attrs={"rows": 4}),
-        }
-
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        apply_shared_styles(self)
-
-
-class DoctorVisitForm(forms.ModelForm):
-    next_checkup = forms.DateTimeField(
-        required=False,
-        input_formats=["%Y-%m-%dT%H:%M"],
-        widget=DateTimeLocalInput(),
-    )
-
-    class Meta:
-        model = DoctorVisit
-        fields = [
-            "visit_date",
-            "visited",
-            "doctor_name",
-            "advice",
-            "next_checkup",
-            "notes",
-        ]
-        widgets = {
-            "visit_date": DateInput(),
-            "advice": forms.Textarea(attrs={"rows": 3}),
-            "notes": forms.Textarea(attrs={"rows": 3}),
-        }
-
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        apply_shared_styles(self)
-
-
-class HealthNoteForm(forms.ModelForm):
-    class Meta:
-        model = HealthNote
-        fields = ["note_type", "title", "details"]
-        widgets = {
-            "details": forms.Textarea(attrs={"rows": 4}),
-        }
-
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        apply_shared_styles(self)
-
-
 YES_NO_CHOICES = [("", "Unknown / prefer not to say"), (1, "Yes"), (0, "No")]
 
-# Field names must match ml.mri.preprocessing.clinical_features.CLINICAL_FIELDS
-# exactly -- that module raises KeyError on any unrecognized key.
+# Field names must match ml.mri.shared.CLINICAL_COLUMN_MAP (the web-form side) exactly.
 MRI_CLINICAL_FLOAT_FIELDS = [
     "apoe", "age_at_visit", "education_years", "MMSE", "ANIMALS", "tma", "tmb",
     "srtfree", "srttotal", "VEG", "digsym", "asscmem", "mentcont", "DEP",
@@ -464,12 +387,10 @@ MRI_CLINICAL_FLOAT_FIELDS = [
 
 
 class MRICaseForm(forms.ModelForm):
-    PIPELINE_LEGACY = "legacy"
-    PIPELINE_RESEARCH_128 = "research_128"
     PIPELINE_FUSION = "fusion_model"
 
     inference_pipeline = forms.CharField(
-        initial=PIPELINE_LEGACY,
+        initial=PIPELINE_FUSION,
         required=False,
         widget=forms.HiddenInput,
     )
@@ -510,11 +431,6 @@ class MRICaseForm(forms.ModelForm):
     def __init__(self, *args, user=None, **kwargs):
         super().__init__(*args, **kwargs)
         from django.conf import settings
-        self.fusion_model_enabled = getattr(settings, "MRI_FUSION_ENABLED", False)
-        if getattr(settings, "MRI_RESEARCH_128_ENABLED", False):
-            self.fields["inference_pipeline"].initial = self.PIPELINE_RESEARCH_128
-        if self.fusion_model_enabled:
-            self.fields["inference_pipeline"].initial = self.PIPELINE_FUSION
         if is_approved_doctor(user):
             self.fields["patient"].queryset = patients_for_doctor(user)
             self.fields["patient"].required = True
@@ -552,21 +468,9 @@ class MRICaseForm(forms.ModelForm):
             cleaned["patient_demo_fixture"] = False
         if not cleaned.get("scan_file") and not cleaned.get("demo_fixture") and not cleaned.get("patient_demo_fixture"):
             self.add_error("scan_file", "Upload a non-empty NIfTI MRI file, or choose a demo scan.")
-        # New Fusion Model cases always use the selected complete pipeline;
-        # preparation/provenance is checked in the worker, never inferred from shape.
-        from django.conf import settings
-        if self.fusion_model_enabled:
-            cleaned["inference_pipeline"] = self.PIPELINE_FUSION
-            return cleaned
-        upload = cleaned.get("scan_file")
-        use_research = (
-            upload is not None
-            and getattr(settings, "MRI_RESEARCH_128_ENABLED", False)
-            and nifti_spatial_shape(upload) == (128, 128, 128)
-        )
-        cleaned["inference_pipeline"] = (
-            self.PIPELINE_RESEARCH_128 if use_research else self.PIPELINE_LEGACY
-        )
+        # New cases always use the binary Fusion Model; preparation and provenance
+        # are checked in the worker, never inferred from the scan's shape.
+        cleaned["inference_pipeline"] = self.PIPELINE_FUSION
         return cleaned
 
     def save(self, commit=True):
@@ -575,7 +479,7 @@ class MRICaseForm(forms.ModelForm):
         return super().save(commit=commit)
 
     def clinical_data(self) -> dict:
-        """Build the clinical dict for ml.mri.inference.predict(), omitting
+        """Build the clinical dict for the Fusion Model adapter, omitting
         any field the user left blank (never coercing blank to 0 -- 0 is a
         real, different value for several of these fields)."""
         data = {}
@@ -606,7 +510,6 @@ class MRICaseForm(forms.ModelForm):
             if encoded_sex is not None:
                 data["sex"] = encoded_sex
         return data
-
 
 # --- Authentication -------------------------------------------------------
 
@@ -646,6 +549,66 @@ class EmailLoginForm(AuthenticationForm):
         **AuthenticationForm.error_messages,
         "invalid_login": "That email and password do not match an account.",
     }
+
+
+class AccountProfileForm(forms.ModelForm):
+    email = forms.EmailField(label="Email address", max_length=254)
+
+    class Meta:
+        model = UserProfile
+        fields = ["full_name", "phone", "avatar"]
+        widgets = {
+            "avatar": forms.ClearableFileInput(attrs={"accept": "image/jpeg,image/png,image/webp"}),
+        }
+
+    def __init__(self, *args, user, **kwargs):
+        self.user = user
+        super().__init__(*args, **kwargs)
+        self.fields["email"].initial = user.email
+        self.fields["full_name"].required = True
+        self.fields["avatar"].required = False
+        self.fields["avatar"].help_text = "JPG, PNG or WebP; up to 5 MB."
+        apply_shared_styles(self)
+
+    def clean_email(self):
+        email = self.cleaned_data["email"].strip()
+        if User.objects.filter(email__iexact=email).exclude(pk=self.user.pk).exists():
+            raise forms.ValidationError("That email address is already used by another account.")
+        return email
+
+    def clean_avatar(self):
+        image = self.cleaned_data.get("avatar")
+        upload = self.files.get(self.add_prefix("avatar"))
+        if not upload:
+            return image
+        if upload.size > 5 * 1024 * 1024:
+            raise forms.ValidationError("Choose an image smaller than 5 MB.")
+        try:
+            upload.seek(0)
+            with Image.open(upload) as opened:
+                if opened.format not in {"JPEG", "PNG", "WEBP"}:
+                    raise forms.ValidationError("Use a JPG, PNG, or WebP image.")
+                if opened.width > 4096 or opened.height > 4096:
+                    raise forms.ValidationError("Image dimensions must be 4096 × 4096 pixels or smaller.")
+                opened.verify()
+        except (UnidentifiedImageError, Image.DecompressionBombError, OSError, ValueError) as exc:
+            raise forms.ValidationError("The selected file is not a valid image.") from exc
+        finally:
+            upload.seek(0)
+        return image
+
+    def save(self, commit=True):
+        profile = super().save(commit=False)
+        if commit:
+            with transaction.atomic():
+                profile.save()
+                self.user.email = self.cleaned_data["email"]
+                names = self.cleaned_data["full_name"].strip().split(maxsplit=1)
+                self.user.first_name = names[0] if names else ""
+                self.user.last_name = names[1] if len(names) > 1 else ""
+                self.user.save(update_fields=["email", "first_name", "last_name"])
+                DoctorProfile.objects.filter(user=self.user).update(phone=profile.phone)
+        return profile
 
 
 class PatientSignupForm(UserCreationForm):
@@ -850,27 +813,6 @@ class CognitiveAssessmentForm(forms.ModelForm):
             "assessment_date": DateInput(),
             "interpretation": forms.Textarea(attrs={"rows": 3}),
             "notes": forms.Textarea(attrs={"rows": 3}),
-        }
-
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        apply_shared_styles(self)
-
-
-class ClinicalReviewForm(forms.ModelForm):
-    class Meta:
-        model = ClinicalReview
-        fields = [
-            "evidence_summary", "cognitive_functional_status",
-            "cognitive_behavioral_syndrome", "provisional_etiology",
-            "differential_considerations", "uncertainty", "recommendations",
-            "follow_up_interval",
-        ]
-        widgets = {
-            "evidence_summary": forms.Textarea(attrs={"rows": 4}),
-            "differential_considerations": forms.Textarea(attrs={"rows": 3}),
-            "uncertainty": forms.Textarea(attrs={"rows": 3}),
-            "recommendations": forms.Textarea(attrs={"rows": 4}),
         }
 
     def __init__(self, *args, **kwargs):

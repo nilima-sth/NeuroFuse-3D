@@ -1,0 +1,48 @@
+{% extends "base_nf.html" %}
+{% load static %}
+{% block title %}My profile · NeuroFuse-3D{% endblock %}
+{% block page_title %}My profile{% endblock %}
+{% block content %}
+<header class="nf-page-section-intro">
+  <p class="nf-eyebrow">Account settings</p>
+  <h1>My profile</h1>
+  <p>Manage the contact details and profile picture for your account.</p>
+</header>
+<section class="nf-card nf-profile-card">
+  <div class="nf-profile-summary">
+    {% if profile.avatar %}
+    <img class="nf-profile-photo-preview" src="{% url 'own_profile_photo' %}" alt="Your profile picture">
+    {% else %}
+    <img class="nf-profile-photo-preview" src="{% static 'core/images/default-avatar.svg' %}" alt="Default profile picture">
+    {% endif %}
+    <div><p class="nf-eyebrow">{{ profile.get_role_display }}</p><h2>{{ profile.full_name|default:request.user.username }}</h2></div>
+  </div>
+  <form method="post" enctype="multipart/form-data" class="nf-profile-form">
+    {% csrf_token %}
+    {% if profile_form.non_field_errors %}<div class="nf-flash nf-flash--error">{{ profile_form.non_field_errors }}</div>{% endif %}
+    <div class="nf-field">
+      <label class="nf-label" for="{{ profile_form.full_name.id_for_label }}">Full name</label>
+      {{ profile_form.full_name }}
+      {% for error in profile_form.full_name.errors %}<p class="nf-err">{{ error }}</p>{% endfor %}
+    </div>
+    <div class="nf-field">
+      <label class="nf-label" for="{{ profile_form.email.id_for_label }}">Email address</label>
+      {{ profile_form.email }}
+      <p class="nf-meta">Used to sign in to NeuroFuse-3D.</p>
+      {% for error in profile_form.email.errors %}<p class="nf-err">{{ error }}</p>{% endfor %}
+    </div>
+    <div class="nf-field">
+      <label class="nf-label" for="{{ profile_form.phone.id_for_label }}">Phone number</label>
+      {{ profile_form.phone }}
+      {% for error in profile_form.phone.errors %}<p class="nf-err">{{ error }}</p>{% endfor %}
+    </div>
+    <div class="nf-field">
+      <label class="nf-label" for="{{ profile_form.avatar.id_for_label }}">Profile picture</label>
+      {{ profile_form.avatar }}
+      {% if profile_form.avatar.help_text %}<p class="nf-meta">{{ profile_form.avatar.help_text }}</p>{% endif %}
+      {% for error in profile_form.avatar.errors %}<p class="nf-err">{{ error }}</p>{% endfor %}
+    </div>
+    <button class="nf-btn" type="submit"><i class="fas fa-floppy-disk" aria-hidden="true"></i> Save profile</button>
+  </form>
+</section>
+{% endblock %}

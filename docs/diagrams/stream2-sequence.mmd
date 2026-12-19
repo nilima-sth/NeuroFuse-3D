@@ -1,0 +1,10 @@
+sequenceDiagram
+    actor Clinician
+    participant App as Application
+    participant Speech as Speech module
+    Clinician->>App: Upload WAV + optional transcript
+    App->>App: Check recording
+    App->>Speech: Measure recording
+    Speech-->>App: Return measurements + quality notices
+    App->>App: Save measurements
+    App-->>Clinician: Show measurements and history

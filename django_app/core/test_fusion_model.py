@@ -10,9 +10,9 @@ import numpy as np
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 
-from ml.mri.fusion_contract import ARTIFACTS, MODEL_NAME, MODEL_VERSION, PIPELINE_VERSION, PREPROCESSING_FINGERPRINT
-from ml.mri.fusion_inference import _load_bundle, clinical_frame
+from ml.mri.binary_fusion import FUSION_SHA256, MODEL_NAME, MODEL_VERSION, PIPELINE_VERSION, TRANSFORM_SHA256
 from ml.mri.fusion_preprocessing import _verified_reference, prepare_fusion_scan
+from ml.mri.shared import PREPROCESSING_FINGERPRINT, clinical_frame
 
 from .forms import MRICaseForm
 from .ml.mri_predictor import _predict_with_timeout
@@ -40,20 +40,15 @@ class FusionInputContractTests(SimpleTestCase):
             with self.subTest(values=values), self.assertRaises(ValueError):
                 clinical_frame(values)
 
-    def test_artifact_tampering_fails_before_model_loading(self):
-        with tempfile.TemporaryDirectory() as directory:
-            (Path(directory) / "mri_clinical_mmse_model.ubj").write_bytes(b"changed model")
-            with self.assertRaisesRegex(RuntimeError, "integrity"):
-                _load_bundle(directory)
-
-    @patch("ml.mri.fusion_inference.predict_fusion")
+    @patch("ml.mri.binary_fusion.predict_binary_fusion")
     def test_fusion_route_passes_mmse_and_preparation_context_to_new_adapter(self, predict):
-        predict.return_value = {"predicted_class": "Dementia"}
+        predict.return_value = {"predicted_class": "Impaired"}
         result = _predict_with_timeout("/tmp/scan.nii", {
             "MMSE": 20, "sex": 2, "input_mode": "fusion_model", "original_filename": "scan.nii",
+            "fusion_version": MODEL_VERSION,
             "scan_input_mode": "uploaded", "provenance": "metadata, not a feature",
         }, input_mode="fusion_model")
-        self.assertEqual(result["predicted_class"], "Dementia")
+        self.assertEqual(result["predicted_class"], "Impaired")
         self.assertEqual(predict.call_args.kwargs["clinical"], {"MMSE": 20, "sex": 2})
         self.assertEqual(predict.call_args.kwargs["original_filename"], "scan.nii")
         self.assertFalse(predict.call_args.kwargs["demo_fixture"])
@@ -146,7 +141,8 @@ class FusionWebIntegrationTests(TestCase):
         self.assertEqual(case.model_run.model_version, MODEL_VERSION)
         self.assertEqual(case.model_run.pipeline_version, PIPELINE_VERSION)
         self.assertTrue(case.model_run.input_snapshot["mmse_included"])
-        self.assertEqual(case.model_run.input_snapshot["fusion_sha256"], ARTIFACTS["mri_clinical_mmse_model.ubj"])
+        self.assertEqual(case.model_run.input_snapshot["fusion_sha256"], FUSION_SHA256)
+        self.assertEqual(case.clinical_data["fusion_version"], MODEL_VERSION)
         self.assertEqual(case.inference_job.status, InferenceJob.Status.QUEUED)
         self.assertEqual(case.model_run.patient_review_status, ModelRun.PatientReviewStatus.PENDING)
 
@@ -154,10 +150,10 @@ class FusionWebIntegrationTests(TestCase):
         self.upload()
         case = MRICase.objects.get(scan_reference="FUSION-001")
         prediction = {
-            "predicted_class": "Early_Impairment", "probabilities": {"Non_Demented": .2, "Early_Impairment": .6, "Dementia": .2},
+            "predicted_class": "Impaired", "probabilities": {"Non-impaired": .4, "Impaired": .6},
             "model_name": MODEL_NAME, "model_version": MODEL_VERSION, "pipeline": PIPELINE_VERSION,
-            "checkpoint_sha256": "r4-sha", "fusion_sha256": ARTIFACTS["mri_clinical_mmse_model.ubj"],
-            "transform_sha256": ARTIFACTS["mri_clinical_mmse_transform.json"],
+            "checkpoint_sha256": ["a", "b", "c"], "fusion_sha256": FUSION_SHA256,
+            "transform_sha256": TRANSFORM_SHA256,
             "clinical_features_consumed": True, "mmse_included": True,
             "clinical_observed": ["MMSE", "sex"], "clinical_missing": ["apoe"],
             "quality_control": {"qc_status": "PASS", "preprocessing": "verified-research-128"},
@@ -168,22 +164,24 @@ class FusionWebIntegrationTests(TestCase):
         case.refresh_from_db()
         run = case.model_run
         self.assertEqual(case.status, MRICase.Status.COMPLETE)
-        self.assertEqual(case.assessment_level, "early_impairment")
+        self.assertEqual(case.assessment_level, "impaired")
         self.assertEqual(run.quality_control["qc_status"], "PASS")
         self.assertTrue(run.output_payload["mmse_included"])
         self.assertEqual(run.output_payload["pipeline"], PIPELINE_VERSION)
         self.assertEqual(run.patient_review_status, ModelRun.PatientReviewStatus.PENDING)
         response = self.client.get(reverse("mri_case_detail", args=[case.pk]))
-        self.assertContains(response, "Fusion Model")
+        self.assertContains(response, "Class probabilities")
         self.assertContains(response, "MRI review report")
         self.assertNotContains(response, "does not consume the clinical fields")
         self.assertNotContains(response, "original_filename</td>")
 
-    def test_page_names_selected_model_and_keeps_mmse_editable(self):
+    def test_page_keeps_mmse_editable_without_model_explanation_or_demo_picker(self):
         response = self.client.get(reverse("screening_mri"))
-        self.assertContains(response, "Fusion Model")
+        self.assertContains(response, "Upload a scan")
         self.assertContains(response, 'name="MMSE"')
         self.assertNotContains(response, "Inference pipeline")
+        self.assertNotContains(response, "Demo scan (optional)")
+        self.assertNotContains(response, "Combines the MRI scan with clinical inputs")
 
     def test_invalid_mmse_never_queues_a_case(self):
         form = MRICaseForm(data={"patient": self.patient.pk, "scan_reference": "INVALID", "MMSE": "31"},
