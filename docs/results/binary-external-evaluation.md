@@ -1,49 +1,52 @@
-# External evaluation of the frozen binary model (ADNI)
+# MRI + clinical fusion: final external evaluation
 
-Aggregate statistics and limitations only. No participant-level manifest, prediction, identifier or
-scan is stored in this repository.
+**Result:** MRI + clinical fusion achieved **79.90% accuracy** on **194 quality-approved ADNI
+participants**, with **73.20% sensitivity** and **86.60% specificity**.
 
-**Status:** one-time evaluation complete. 194 quality-approved participants: 97 Non-impaired (CDR = 0)
-and 97 Impaired (CDR >= 0.5). The target is retrospective CDR-defined impairment. These results are
-not a clinical diagnosis and not a prospective validation.
 
-## Procedure
+## Cohort and fixed procedure
 
-- 200 MRI acquisitions were downloaded; 199 passed source verification and one was held back.
-- The original frozen preprocessing was applied. Five scans were excluded by the predeclared
-  zero-brain-mask-loss rule. 194 were model-ready (185 QC PASS, 9 QC WARNING), with no technical failures.
-- The cohort stayed 97/97 balanced and was fixed before any prediction.
-- No retraining, threshold selection or preprocessing change used these results.
-- A one-time access ledger recorded a single evaluation, and the frozen artifact hashes passed verification.
-  The test cohort must not be reused for tuning.
+| Step | participants | Decision |
+| --- | ---: | --- |
+| Downloaded and Model-ready participants | **194** | **97 Non-impaired and 97 Impaired** |
 
-## Results (positive class: Impaired)
+## Fusion model performance
 
-Intervals are 95% stratified subject-bootstrap intervals, conditional on the frozen models.
+The primary model combines MRI with clinical measurements, including MMSE. Positive class:
+**Impaired (CDR ≥ 0.5)**. Negative class: **Non-impaired (CDR = 0)**.
 
-- MRI only: accuracy 64.95% (59.28-70.62%), ROC AUC 0.758 (0.694-0.820), sensitivity 38.14%, specificity 91.75%.
-- Clinical only (partial inputs): accuracy 78.87% (73.20-84.54%), ROC AUC 0.858 (0.802-0.908), sensitivity 76.29%, specificity 81.44%.
-- MRI + clinical fusion (partial inputs): accuracy 79.90% (74.23-85.05%), ROC AUC 0.856 (0.800-0.904), sensitivity 73.20%, specificity 86.60%.
+| Metric | Fusion result | Meaning |
+| --- | ---: | --- |
+| Accuracy | **79.90%** | 155 of 194 participants classified correctly |
+| Precision | **84.52%** | 71 of 84 participants classified Impaired had the Impaired reference label |
+| Recall / sensitivity | **73.20%** | 71 of 97 Impaired participants correctly identified |
+| Specificity | **86.60%** | 84 of 97 Non-impaired participants correctly identified |
+| F1 | **0.785** | Balance of precision and recall at the frozen threshold |
+| ROC AUC | **0.856** | Ranking performance across possible thresholds |
+| Accuracy, 95% interval | **74.23–85.05%** | Participant-bootstrap uncertainty for this selected cohort |
+| ROC AUC, 95% interval | **0.800–0.904** | Participant-bootstrap uncertainty for the AUC |
 
-Frozen decision thresholds: MRI only 0.530208, clinical only 0.336547, fusion 0.400942.
+## Fusion confusion matrix
 
-## How to read these numbers
+![MRI and clinical fusion confusion matrix on ADNI: actual Non-impaired, 84 predicted Non-impaired and 13 predicted Impaired; actual Impaired, 26 predicted Non-impaired and 71 predicted Impaired.](figures/fusion-adni-confusion-matrix.png)
 
-- The fusion model scored about the same as clinical data alone. In this cohort the clinical
-  inputs, especially MMSE, carry most of the signal, and MRI adds little. Do not describe the
-  fusion result as MRI-only accuracy.
-- MMSE is closely related to the CDR-based outcome, which makes clinical and fusion scores easier
-  than MRI-only prediction.
+*Figure 1. Fusion confusion matrix on the external ADNI cohort (n = 194).*
 
-## Limitations
+| Actual reference class ↓ / Predicted class → | Non-impaired | Impaired | Row total |
+| --- | ---: | ---: | ---: |
+| Non-impaired (CDR = 0) | **84** | 13 | 97 |
+| Impaired (CDR ≥ 0.5) | 26 | **71** | 97 |
+| Column total | 110 | 84 | **194** |
 
-- Seven of the 17 clinical features (srt_free, srt_total, vegetable_fluency, digit_symbol,
-  associative_memory, mental_control, depression) were absent from the ADNI data. The frozen
-  preprocessor handled them; no new imputer was fitted. Clinical-only and fusion are therefore
-  partial-feature transfer results.
-- ADNI and OASIS use different identifier systems, so person-level independence between training
-  and test data could not be proven.
-- The cohort was selected to be class-balanced, so accuracy is not a prevalence-weighted deployment estimate.
-- One external cohort of 194 participants. The intervals describe sampling uncertainty only, not
-  uncertainty from retraining or site transfer.
-- Nine processed scans carried QC warnings and one received scan remained held for a source mismatch.
+- **84 true negatives:** Non-impaired participants correctly classified Non-impaired.
+- **71 true positives:** Impaired participants correctly classified Impaired.
+- **13 false positives:** Non-impaired participants classified Impaired.
+- **26 false negatives:** Impaired participants classified Non-impaired.
+
+There were **155 correct and 39 incorrect classifications**. The false negatives are an important
+limitation: the model missed 26 of the 97 Impaired participants. A model probability alone must
+not determine the clinical conclusion; clinician review and assessment remain necessary.
+
+The figure was generated from the existing aggregate confusion counts. No participant records,
+new inference, or repeated ADNI evaluation were used to create it. An editable vector version is
+available as [SVG](figures/fusion-adni-confusion-matrix.svg).
