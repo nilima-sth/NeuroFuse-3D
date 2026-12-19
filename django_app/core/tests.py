@@ -524,7 +524,7 @@ class MRICaseDataIsolationTests(TestCase):
             user=self.user_a,
             scan_reference="USER-A-SCAN",
             scan_date="2026-06-12",
-            assessment_level=MRICase.AssessmentLevel.NON_DEMENTED,
+            assessment_level=MRICase.AssessmentLevel.NON_IMPAIRED,
             status=MRICase.Status.COMPLETE
         )
         
@@ -533,7 +533,7 @@ class MRICaseDataIsolationTests(TestCase):
             user=self.user_b,
             scan_reference="USER-B-SCAN",
             scan_date="2026-06-12",
-            assessment_level=MRICase.AssessmentLevel.NON_DEMENTED,
+            assessment_level=MRICase.AssessmentLevel.NON_IMPAIRED,
             status=MRICase.Status.COMPLETE
         )
 

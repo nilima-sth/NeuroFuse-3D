@@ -7,8 +7,7 @@ import numpy as np
 from xgboost import XGBClassifier
 
 from mri.fusion.preprocessing import TemporalClinicalPreprocessor
-from ml.mri.fusion_inference import clinical_frame
-from ml.mri.research_inference import file_sha256
+from ml.mri.shared import CLINICAL_COLUMN_MAP, clinical_frame, file_sha256, load_research_volume
 
 MODEL_NAME = "Fusion Model"
 MODEL_VERSION = "fusion-binary-v1"
@@ -56,7 +55,6 @@ def fuse_probability(mri_probability, clinical, *, artifact_dir):
         raise RuntimeError("Binary Fusion Model produced an invalid probability.")
     threshold = metadata["thresholds"]["fusion"]
     index = int(probability >= threshold)
-    from ml.mri.fusion_contract import CLINICAL_COLUMN_MAP
     return dict(predicted_class=CLASS_NAMES[index], class_index=index,
                 probabilities={CLASS_NAMES[0]: 1-probability, CLASS_NAMES[1]: probability},
                 decision_threshold=threshold, threshold_objective="validation F1",
@@ -71,7 +69,6 @@ def fuse_probability(mri_probability, clinical, *, artifact_dir):
 def ensemble_probability(nii_path, *, artifact_dir):
     import torch
     from monai.networks.nets import resnet34
-    from ml.mri.research_inference import load_research_volume
 
     metadata, _, _ = load_bundle(str(Path(artifact_dir).resolve()))
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")

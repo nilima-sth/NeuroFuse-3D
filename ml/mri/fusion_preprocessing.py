@@ -10,8 +10,7 @@ from pathlib import Path
 import nibabel as nib
 import numpy as np
 
-from ml.mri.fusion_contract import PREPROCESSING_FINGERPRINT
-from ml.mri.research_inference import file_sha256
+from ml.mri.shared import PREPROCESSING_FINGERPRINT, file_sha256
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 

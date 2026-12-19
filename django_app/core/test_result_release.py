@@ -34,7 +34,7 @@ class ModelResultReleaseTests(TestCase):
             scan_date=timezone.localdate(),
             scan_file="mri_scans/release.nii.gz",
             status=MRICase.Status.COMPLETE,
-            assessment_level=MRICase.AssessmentLevel.EARLY_IMPAIRMENT,
+            assessment_level=MRICase.AssessmentLevel.IMPAIRED,
             probabilities={"Early_Impairment": 0.8},
         )
         self.voice_run = self._run(ModelRun.Modality.VOICE, "Voice release model")
@@ -107,7 +107,7 @@ class ModelResultReleaseTests(TestCase):
         self.client.force_login(self.patient_user)
         reports = self.client.get(reverse("patient_reports"))
         self.assertContains(reports, "RELEASE-MRI-001")
-        self.assertContains(reports, "Early Impairment")
+        self.assertContains(reports, "Impaired (CDR ≥ 0.5)")
         self.assertNotContains(reports, reverse("mri_case_detail", args=[self.mri_case.pk]))
 
     def test_mri_release_requires_a_signed_clinician_report(self):

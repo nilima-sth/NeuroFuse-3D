@@ -820,32 +820,21 @@ def mri_analysis(request):
                         "fixture_path": str(matched_path),
                         "provenance": "OASIS demo fixture automatically matched to this imported patient record.",
                     })
-                elif form.cleaned_data["inference_pipeline"] == MRICaseForm.PIPELINE_RESEARCH_128:
-                    case.clinical_data.update({
-                        "input_mode": "research_preprocessed_128",
-                        "provenance": (
-                            "Clinician-uploaded, already-preprocessed 128³ NIfTI; frozen MRI-only "
-                            "ResNet34 R4 research inference."
-                        ),
-                    })
-                fusion_model = form.cleaned_data["inference_pipeline"] == MRICaseForm.PIPELINE_FUSION
-                if fusion_model:
-                    from ml.mri.binary_fusion import MODEL_NAME, MODEL_VERSION, PIPELINE_VERSION, MODEL_SHA256, FUSION_SHA256, TRANSFORM_SHA256, CHECKPOINT_SHA256
+                # Every new case uses the binary Fusion Model; the three-class models are retired.
+                from ml.mri.binary_fusion import MODEL_NAME, MODEL_VERSION, PIPELINE_VERSION, MODEL_SHA256, FUSION_SHA256, TRANSFORM_SHA256, CHECKPOINT_SHA256
 
-                    case.clinical_data.update({
-                        "scan_input_mode": case.clinical_data.get("input_mode", "uploaded"),
-                        "input_mode": "fusion_model",
-                        "fusion_version": MODEL_VERSION,
-                        "original_filename": (
-                            getattr(form.cleaned_data.get("scan_file"), "name", "")
-                            or case.clinical_data.get("fixture_name", "")
-                        ),
-                        "provenance": "Fusion Model: verified/prepared 128³ MRI plus clinical inputs including MMSE.",
-                    })
+                case.clinical_data.update({
+                    "scan_input_mode": case.clinical_data.get("input_mode", "uploaded"),
+                    "input_mode": "fusion_model",
+                    "fusion_version": MODEL_VERSION,
+                    "original_filename": (
+                        getattr(form.cleaned_data.get("scan_file"), "name", "")
+                        or case.clinical_data.get("fixture_name", "")
+                    ),
+                    "provenance": "Fusion Model: verified/prepared 128³ MRI plus clinical inputs including MMSE.",
+                })
                 case.status = MRICase.Status.PROCESSING
                 case.save()
-
-                research_128 = case.clinical_data.get("input_mode") == "research_preprocessed_128"
 
                 case.model_run = ModelRun.objects.create(
                     evaluation_case=case.evaluation_case,
@@ -855,23 +844,21 @@ def mri_analysis(request):
                     external_subject_id=(case.patient.external_subject_id if case.patient else ""),
                     input_filename=(demo_fixture or getattr(case.scan_file, "name", "")),
                     modality=ModelRun.Modality.MRI,
-                    model_name=(MODEL_NAME if fusion_model else "MRI ResNet34 R4 research classifier" if research_128 else "NeuroFuse MRI classifier"),
-                    model_version=(MODEL_VERSION if fusion_model else "r4-epoch-12" if research_128 else "configured-runtime"),
-                    pipeline_version=(PIPELINE_VERSION if fusion_model else "research-128-preprocessed" if research_128 else "django-worker"),
+                    model_name=MODEL_NAME,
+                    model_version=MODEL_VERSION,
+                    pipeline_version=PIPELINE_VERSION,
                     input_snapshot={
                         "scan_reference": case.scan_reference,
                         "scan_date": case.scan_date.isoformat(),
                         "clinical_data": case.clinical_data,
                         "source_dataset": case.patient.source_dataset if case.patient else "",
                         "external_subject_id": case.patient.external_subject_id if case.patient else "",
-                        "checkpoint_sha256": (
-                            list(CHECKPOINT_SHA256) if fusion_model else settings.MRI_RESEARCH_128_CHECKPOINT_SHA256 if research_128 else ""
-                        ),
-                        "clinical_features_consumed": not research_128,
-                        **({"fusion_sha256": FUSION_SHA256,
-                            "model_manifest_sha256": MODEL_SHA256,
-                            "transform_sha256": TRANSFORM_SHA256,
-                            "mmse_included": True} if fusion_model else {}),
+                        "checkpoint_sha256": list(CHECKPOINT_SHA256),
+                        "clinical_features_consumed": True,
+                        "fusion_sha256": FUSION_SHA256,
+                        "model_manifest_sha256": MODEL_SHA256,
+                        "transform_sha256": TRANSFORM_SHA256,
+                        "mmse_included": True,
                     },
                     status=ModelRun.Status.QUEUED,
                     created_by=request.user,

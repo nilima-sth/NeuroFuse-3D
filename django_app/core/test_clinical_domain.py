@@ -126,7 +126,7 @@ class ClinicalDomainTests(TestCase):
             scan_date="2026-08-18",
             scan_file="mri_scans/board.nii.gz",
             status=MRICase.Status.COMPLETE,
-            assessment_level=MRICase.AssessmentLevel.EARLY_IMPAIRMENT,
+            assessment_level=MRICase.AssessmentLevel.IMPAIRED,
         )
         self.client.force_login(self.doctor)
         response = self.client.get(reverse("screening_review_queue"))

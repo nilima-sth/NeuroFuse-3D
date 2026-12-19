@@ -23,7 +23,7 @@ from .models import (
 )
 from .services.access import is_approved_doctor, patients_for_doctor
 from .services.model_inputs import encode_sex_for_mri
-from .validators import nifti_spatial_shape, validate_mri_upload, validate_voice_upload
+from .validators import validate_mri_upload, validate_voice_upload
 
 BASE_INPUT_CLASS = "nf-control"
 TEXTAREA_CLASS = "nf-control nf-control--textarea"
@@ -379,8 +379,7 @@ class ReminderForm(forms.ModelForm):
 
 YES_NO_CHOICES = [("", "Unknown / prefer not to say"), (1, "Yes"), (0, "No")]
 
-# Field names must match ml.mri.preprocessing.clinical_features.CLINICAL_FIELDS
-# exactly -- that module raises KeyError on any unrecognized key.
+# Field names must match ml.mri.shared.CLINICAL_COLUMN_MAP (the web-form side) exactly.
 MRI_CLINICAL_FLOAT_FIELDS = [
     "apoe", "age_at_visit", "education_years", "MMSE", "ANIMALS", "tma", "tmb",
     "srtfree", "srttotal", "VEG", "digsym", "asscmem", "mentcont", "DEP",
@@ -388,12 +387,10 @@ MRI_CLINICAL_FLOAT_FIELDS = [
 
 
 class MRICaseForm(forms.ModelForm):
-    PIPELINE_LEGACY = "legacy"
-    PIPELINE_RESEARCH_128 = "research_128"
     PIPELINE_FUSION = "fusion_model"
 
     inference_pipeline = forms.CharField(
-        initial=PIPELINE_LEGACY,
+        initial=PIPELINE_FUSION,
         required=False,
         widget=forms.HiddenInput,
     )
@@ -434,11 +431,6 @@ class MRICaseForm(forms.ModelForm):
     def __init__(self, *args, user=None, **kwargs):
         super().__init__(*args, **kwargs)
         from django.conf import settings
-        self.fusion_model_enabled = getattr(settings, "MRI_FUSION_ENABLED", False)
-        if getattr(settings, "MRI_RESEARCH_128_ENABLED", False):
-            self.fields["inference_pipeline"].initial = self.PIPELINE_RESEARCH_128
-        if self.fusion_model_enabled:
-            self.fields["inference_pipeline"].initial = self.PIPELINE_FUSION
         if is_approved_doctor(user):
             self.fields["patient"].queryset = patients_for_doctor(user)
             self.fields["patient"].required = True
@@ -476,21 +468,9 @@ class MRICaseForm(forms.ModelForm):
             cleaned["patient_demo_fixture"] = False
         if not cleaned.get("scan_file") and not cleaned.get("demo_fixture") and not cleaned.get("patient_demo_fixture"):
             self.add_error("scan_file", "Upload a non-empty NIfTI MRI file, or choose a demo scan.")
-        # New Fusion Model cases always use the selected complete pipeline;
-        # preparation/provenance is checked in the worker, never inferred from shape.
-        from django.conf import settings
-        if self.fusion_model_enabled:
-            cleaned["inference_pipeline"] = self.PIPELINE_FUSION
-            return cleaned
-        upload = cleaned.get("scan_file")
-        use_research = (
-            upload is not None
-            and getattr(settings, "MRI_RESEARCH_128_ENABLED", False)
-            and nifti_spatial_shape(upload) == (128, 128, 128)
-        )
-        cleaned["inference_pipeline"] = (
-            self.PIPELINE_RESEARCH_128 if use_research else self.PIPELINE_LEGACY
-        )
+        # New cases always use the binary Fusion Model; preparation and provenance
+        # are checked in the worker, never inferred from the scan's shape.
+        cleaned["inference_pipeline"] = self.PIPELINE_FUSION
         return cleaned
 
     def save(self, commit=True):
@@ -499,7 +479,7 @@ class MRICaseForm(forms.ModelForm):
         return super().save(commit=commit)
 
     def clinical_data(self) -> dict:
-        """Build the clinical dict for ml.mri.inference.predict(), omitting
+        """Build the clinical dict for the Fusion Model adapter, omitting
         any field the user left blank (never coercing blank to 0 -- 0 is a
         real, different value for several of these fields)."""
         data = {}

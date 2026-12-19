@@ -42,11 +42,7 @@ def _functional_concern(assessments):
 
 
 def _mri_concern(case):
-    return case.assessment_level in {
-        MRICase.AssessmentLevel.EARLY_IMPAIRMENT,
-        MRICase.AssessmentLevel.IMPAIRED,
-        MRICase.AssessmentLevel.DEMENTIA,
-    }
+    return case.assessment_level == MRICase.AssessmentLevel.IMPAIRED
 
 
 def _voice_concern(screening):

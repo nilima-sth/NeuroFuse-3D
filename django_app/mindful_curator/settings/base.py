@@ -101,21 +101,9 @@ MRI_CLINICAL_CSV_PATH = Path(
     os.environ.get("MRI_CLINICAL_CSV_PATH", "").strip()
     or (_LEGACY_MRI_CLINICAL_CSV if _LEGACY_MRI_CLINICAL_CSV.is_file() else _RESEARCH_MRI_CLINICAL_CSV)
 )
-MRI_RESEARCH_128_CHECKPOINT = Path(
-    os.environ.get("MRI_RESEARCH_128_CHECKPOINT", "").strip()
-    or REPO_ROOT / "data/processed/.training_runs/resnet34_r4_corrected_weighted_ce/best_checkpoint.pt"
-)
-MRI_RESEARCH_128_CHECKPOINT_SHA256 = os.environ.get(
-    "MRI_RESEARCH_128_CHECKPOINT_SHA256",
-    "29530c6497dca25f5c3bee59a198a32daf3de453f948cd62f6ab9a8a25bf49a4",
-).strip().lower()
-MRI_RESEARCH_128_ENABLED = False
 
 # Selected MRI + clinical + MMSE model. Binary artifacts stay outside source control.
 MRI_FUSION_ENABLED = os.environ.get("MRI_FUSION_ENABLED", "0").strip().lower() in {"1", "true", "yes", "on"}
-MRI_FUSION_ARTIFACT_DIR = Path(
-    os.environ.get("MRI_FUSION_ARTIFACT_DIR", "").strip() or REPO_ROOT / "ml/mri/final_models/fusion_v1"
-)
 MRI_FUSION_PROCESSED_DIR = REPO_ROOT / "data/processed"
 MRI_BINARY_ARTIFACT_DIR = Path(
     os.environ.get("MRI_BINARY_ARTIFACT_DIR", "").strip() or REPO_ROOT / "ml/mri/final_models/binary_v1"

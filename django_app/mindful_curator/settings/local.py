@@ -40,10 +40,6 @@ else:
 EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
 INFERENCE_JOBS_EAGER = os.environ.get("INFERENCE_JOBS_EAGER", "0") == "1"
 MRI_DEMO_ENABLED = os.environ.get("MRI_DEMO_ENABLED", "1").strip().lower() in {"1", "true", "yes", "on"}
-MRI_RESEARCH_128_ENABLED = (
-    os.environ.get("MRI_RESEARCH_128_ENABLED", "1").strip().lower() in {"1", "true", "yes", "on"}
-    and MRI_RESEARCH_128_CHECKPOINT.is_file()  # noqa: F405
-)
 MRI_FUSION_ENABLED = os.environ.get("MRI_FUSION_ENABLED", "1").strip().lower() in {"1", "true", "yes", "on"}
 if MRI_FUSION_ENABLED:
     MRI_DEMO_FIXTURE_DIR = MRI_FUSION_PROCESSED_DIR / "Non_Demented"  # noqa: F405

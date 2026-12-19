@@ -51,7 +51,6 @@ line-length = 120
 exclude = [
   "django_app/core/migrations",
   "_unnecessary_review",
-  "ml/mri/preprocessing/preprocess_v3.py",
   "ml/voice/dataset_loader.py",
   "ml/voice/finetune_model.py",
   "ml/voice/train_fusion.py",

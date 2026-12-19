@@ -373,9 +373,6 @@ class MRICase(models.Model):
     class AssessmentLevel(models.TextChoices):
         NON_IMPAIRED = "non_impaired", "Non-impaired (CDR = 0)"
         IMPAIRED = "impaired", "Impaired (CDR ≥ 0.5)"
-        NON_DEMENTED = "non_demented", "Non-Demented"
-        EARLY_IMPAIRMENT = "early_impairment", "Early Impairment"
-        DEMENTIA = "dementia", "Dementia (CDR ≥ 1)"
 
     scan_reference = models.CharField(max_length=100, unique=True)
     scan_date = models.DateField()
