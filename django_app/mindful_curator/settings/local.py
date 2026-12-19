@@ -43,7 +43,5 @@ MRI_DEMO_ENABLED = os.environ.get("MRI_DEMO_ENABLED", "1").strip().lower() in {"
 MRI_FUSION_ENABLED = os.environ.get("MRI_FUSION_ENABLED", "1").strip().lower() in {"1", "true", "yes", "on"}
 if MRI_FUSION_ENABLED:
     MRI_DEMO_FIXTURE_DIR = MRI_FUSION_PROCESSED_DIR / "Non_Demented"  # noqa: F405
-    if not os.environ.get("MRI_CLINICAL_CSV_PATH", "").strip():
-        binary_cohort = MRI_BINARY_ARTIFACT_DIR.resolve().parent / "cohort.csv"  # noqa: F405
-        MRI_CLINICAL_CSV_PATH = (binary_cohort if binary_cohort.is_file() else
-                                 REPO_ROOT / "data/processed/fusion/mri_clinical_fusion_manifest.csv")  # noqa: F405
+    # MRI_CLINICAL_CSV_PATH comes from base.py: the environment variable when set, otherwise the
+    # local research manifest. Nothing here depends on where the model bundle is stored.
