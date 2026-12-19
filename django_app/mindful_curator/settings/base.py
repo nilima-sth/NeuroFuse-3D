@@ -95,28 +95,30 @@ INFERENCE_JOB_MAX_ATTEMPTS = 3
 INFERENCE_JOB_POLL_SECONDS = 2.0
 MODEL_MANIFEST_PATH = REPO_ROOT / "configs" / "model_manifest.json"
 MRI_DEMO_FIXTURE_DIR = REPO_ROOT / "data" / "data" / "preprocessed" / "0_Non_Demented"
-_LEGACY_MRI_CLINICAL_CSV = REPO_ROOT / "aligned_clinical_features.csv"
-_RESEARCH_MRI_CLINICAL_CSV = REPO_ROOT / "data/processed/fusion/mri_clinical_fusion_manifest.csv"
-MRI_CLINICAL_CSV_PATH = Path(
-    os.environ.get("MRI_CLINICAL_CSV_PATH", "").strip()
-    or (_LEGACY_MRI_CLINICAL_CSV if _LEGACY_MRI_CLINICAL_CSV.is_file() else _RESEARCH_MRI_CLINICAL_CSV)
-)
-MRI_RESEARCH_128_CHECKPOINT = Path(
-    os.environ.get("MRI_RESEARCH_128_CHECKPOINT", "").strip()
-    or REPO_ROOT / "data/processed/.training_runs/resnet34_r4_corrected_weighted_ce/best_checkpoint.pt"
-)
-MRI_RESEARCH_128_CHECKPOINT_SHA256 = os.environ.get(
-    "MRI_RESEARCH_128_CHECKPOINT_SHA256",
-    "29530c6497dca25f5c3bee59a198a32daf3de453f948cd62f6ab9a8a25bf49a4",
-).strip().lower()
-MRI_RESEARCH_128_ENABLED = False
 
+
+def resolve_clinical_csv_path(configured, repo_root):
+    """Choose the CSV used for clinical auto-fill, in this order:
+
+    1. ``configured`` (the MRI_CLINICAL_CSV_PATH setting), when it is not blank;
+    2. ``aligned_clinical_features.csv`` in the repository root, when that file exists;
+    3. the local research manifest ``data/processed/fusion/mri_clinical_fusion_manifest.csv``.
+    """
+    if (configured or "").strip():
+        return Path(configured.strip())
+    legacy = Path(repo_root) / "aligned_clinical_features.csv"
+    if legacy.is_file():
+        return legacy
+    return Path(repo_root) / "data/processed/fusion/mri_clinical_fusion_manifest.csv"
+
+
+MRI_CLINICAL_CSV_PATH = resolve_clinical_csv_path(os.environ.get("MRI_CLINICAL_CSV_PATH", ""), REPO_ROOT)
 # Selected MRI + clinical + MMSE model. Binary artifacts stay outside source control.
 MRI_FUSION_ENABLED = os.environ.get("MRI_FUSION_ENABLED", "0").strip().lower() in {"1", "true", "yes", "on"}
-MRI_FUSION_ARTIFACT_DIR = Path(
-    os.environ.get("MRI_FUSION_ARTIFACT_DIR", "").strip() or REPO_ROOT / "ml/mri/final_models/fusion_v1"
-)
 MRI_FUSION_PROCESSED_DIR = REPO_ROOT / "data/processed"
+MRI_BINARY_ARTIFACT_DIR = Path(
+    os.environ.get("MRI_BINARY_ARTIFACT_DIR", "").strip() or REPO_ROOT / "models/artifacts/binary_v1"
+)
 MRI_FUSION_SPLIT_MANIFEST = REPO_ROOT / "data/manifests/mri_training_split.csv"
 MRI_FUSION_WORK_DIR = Path(os.environ.get("MRI_FUSION_WORK_DIR", "").strip() or MEDIA_ROOT / ".fusion_preprocessing")
 MRI_FUSION_PREPROCESS_PYTHON = Path(

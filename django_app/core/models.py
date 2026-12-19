@@ -1,5 +1,6 @@
 import logging
 import uuid
+from pathlib import Path
 
 from django.conf import settings
 from django.core.validators import MaxValueValidator, MinValueValidator
@@ -9,6 +10,14 @@ from django.db.models import Q
 from django.utils import timezone
 
 logger = logging.getLogger(__name__)
+
+
+def profile_avatar_upload_path(instance, filename):
+    """Use opaque media filenames so account names are not exposed in paths."""
+    extension = Path(filename).suffix.lower()
+    if extension not in {".jpg", ".jpeg", ".png", ".webp"}:
+        extension = ".img"
+    return f"profile_photos/{uuid.uuid4().hex}{extension}"
 
 
 class Appointment(models.Model):
@@ -362,9 +371,8 @@ class MRICase(models.Model):
         FLAGGED = "flagged", "Needs Review"
 
     class AssessmentLevel(models.TextChoices):
-        NON_DEMENTED = "non_demented", "Non-Demented"
-        EARLY_IMPAIRMENT = "early_impairment", "Early Impairment"
-        DEMENTIA = "dementia", "Dementia (CDR ≥ 1)"
+        NON_IMPAIRED = "non_impaired", "Non-impaired (CDR = 0)"
+        IMPAIRED = "impaired", "Impaired (CDR ≥ 0.5)"
 
     scan_reference = models.CharField(max_length=100, unique=True)
     scan_date = models.DateField()
@@ -420,6 +428,8 @@ class UserProfile(models.Model):
     )
     role = models.CharField(max_length=20, choices=Role.choices, default=Role.PATIENT)
     full_name = models.CharField(max_length=150, blank=True)
+    phone = models.CharField(max_length=40, blank=True)
+    avatar = models.ImageField(upload_to=profile_avatar_upload_path, blank=True)
     # Doctor-only views require this flag as well as the doctor role.
     approved = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)

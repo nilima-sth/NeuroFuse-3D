@@ -28,37 +28,6 @@
         }
     }
 
-    // --- "I need help" button --------------------------------------------
-    const helpButton = document.querySelector("[data-help-alert]");
-    const helpFeedback = document.querySelector("[data-help-feedback]");
-    if (helpButton && body.dataset.helpAlertUrl) {
-        helpButton.addEventListener("click", async () => {
-            helpButton.disabled = true;
-            let payload = null;
-            try {
-                const response = await fetch(body.dataset.helpAlertUrl, {
-                    method: "POST",
-                    credentials: "same-origin",
-                    headers: { "X-CSRFToken": csrfToken() },
-                });
-                payload = await response.json();
-            } catch (err) {
-                payload = null;
-            }
-            if (helpFeedback) {
-                if (payload && payload.ok) {
-                    const name = payload.contact_name || "your caregiver";
-                    const number = payload.contact_number ? ` on ${payload.contact_number}` : "";
-                    helpFeedback.textContent = `A caregiver alert was raised. You can also contact ${name}${number}.`;
-                } else {
-                    helpFeedback.textContent = "Could not raise the alert. Please contact a caregiver directly.";
-                }
-                helpFeedback.hidden = false;
-            }
-            helpButton.disabled = false;
-        });
-    }
-
     // --- Full-screen reminder takeover ----------------------------------
     const takeover = document.querySelector("[data-reminder-takeover]");
     const dueUrl = body.dataset.remindersDueUrl;

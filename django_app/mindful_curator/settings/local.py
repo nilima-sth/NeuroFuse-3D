@@ -40,12 +40,8 @@ else:
 EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
 INFERENCE_JOBS_EAGER = os.environ.get("INFERENCE_JOBS_EAGER", "0") == "1"
 MRI_DEMO_ENABLED = os.environ.get("MRI_DEMO_ENABLED", "1").strip().lower() in {"1", "true", "yes", "on"}
-MRI_RESEARCH_128_ENABLED = (
-    os.environ.get("MRI_RESEARCH_128_ENABLED", "1").strip().lower() in {"1", "true", "yes", "on"}
-    and MRI_RESEARCH_128_CHECKPOINT.is_file()  # noqa: F405
-)
 MRI_FUSION_ENABLED = os.environ.get("MRI_FUSION_ENABLED", "1").strip().lower() in {"1", "true", "yes", "on"}
 if MRI_FUSION_ENABLED:
     MRI_DEMO_FIXTURE_DIR = MRI_FUSION_PROCESSED_DIR / "Non_Demented"  # noqa: F405
-    if not os.environ.get("MRI_CLINICAL_CSV_PATH", "").strip():
-        MRI_CLINICAL_CSV_PATH = REPO_ROOT / "data/processed/fusion/mri_clinical_fusion_manifest.csv"  # noqa: F405
+    # MRI_CLINICAL_CSV_PATH comes from base.py: the environment variable when set, otherwise the
+    # local research manifest. Nothing here depends on where the model bundle is stored.

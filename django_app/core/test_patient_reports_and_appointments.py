@@ -136,7 +136,7 @@ class PatientReportsTests(TestCase):
             scan_date=timezone.localdate(),
             scan_file="mri_scans/own.nii.gz",
             status=MRICase.Status.COMPLETE,
-            assessment_level=MRICase.AssessmentLevel.EARLY_IMPAIRMENT,
+            assessment_level=MRICase.AssessmentLevel.IMPAIRED,
             probabilities={"Non_Demented": 0.2, "Early_Impairment": 0.7, "Dementia": 0.1},
             model_run=mri_run,
         )
@@ -169,6 +169,7 @@ class PatientReportsTests(TestCase):
             clinician=self.doctor,
             status=Report.Status.SIGNED,
             interpretation="Clinician signed interpretation.",
+            signed_at=mri_run.patient_reviewed_at,
         )
         Report.objects.create(
             patient=self.patient,
@@ -186,7 +187,7 @@ class PatientReportsTests(TestCase):
             scan_date=timezone.localdate(),
             scan_file="mri_scans/other.nii.gz",
             status=MRICase.Status.COMPLETE,
-            assessment_level=MRICase.AssessmentLevel.DEMENTIA,
+            assessment_level=MRICase.AssessmentLevel.IMPAIRED,
         )
 
         response = self.client.get(reverse("patient_reports"))
@@ -194,7 +195,7 @@ class PatientReportsTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Report Patient")
         self.assertContains(response, "OWN-MRI-001")
-        self.assertContains(response, "Early Impairment")
+        self.assertContains(response, "Impaired (CDR ≥ 0.5)")
         self.assertContains(response, "Alzheimer&#x27;s Unlikely")
         self.assertContains(response, "35.0% probability")
         self.assertContains(response, "Cognitive evaluation")

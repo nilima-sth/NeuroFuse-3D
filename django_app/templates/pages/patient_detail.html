@@ -1,4 +1,5 @@
 {% extends "base_nf.html" %}
+{% load static %}
 
 {% block title %}{{ patient.full_name }} | NeuroFuse-3D{% endblock %}
 {% block page_title %}{{ patient.full_name }}{% endblock %}
@@ -18,15 +19,66 @@
   <div>
     <p class="nf-eyebrow">Patient record</p>
     <h1>{{ patient.full_name }}</h1>
-    <p class="nf-meta">Patient ID {{ patient.id }} · {% if patient.age %}{{ patient.age }} years{% endif %}{% if patient.date_of_birth %} · DOB {{ patient.date_of_birth|date:"j M Y" }}{% endif %} · {{ patient.get_sex_display }}
+    <p class="nf-meta">Patient ID {{ patient.id }}{% if patient.age %} · {{ patient.age }} years{% endif %}{% if patient.date_of_birth %} · DOB {{ patient.date_of_birth|date:"j M Y" }}{% endif %} · {{ clinical_snapshot.sex_display }}
     </p>
   </div>
   <div class="nf-patient-header__meta">
-    {% if patient.is_demo %}<span class="nf-status">Source: {{ patient.source_dataset }} demo</span>{% endif %}
     <span class="nf-status">{% if patient.has_account %}Linked account{% else %}No linked account{% endif %}</span>
     <span class="nf-meta">Assigned to {{ patient.doctor.get_full_name|default:patient.doctor.username }}</span>
   </div>
 </header>
+
+<section class="nf-section-heading">
+  <div>
+<p class="nf-eyebrow">Clinical summary</p>
+<h2>Current evaluation</h2>
+  </div>
+</section>
+<section class="nf-card nf-summary-panel">
+  {% if latest_case %}
+  <div class="nf-summary-grid">
+<div><span class="nf-label">Evaluation status</span><strong>{{ latest_case.get_status_display }}</strong></div>
+<div><span class="nf-label">Opened</span><strong>{{ latest_case.opened_at|date:"j M Y"|default:"Not opened" }}</strong></div>
+<div><span class="nf-label">Clinician</span><strong>{{ latest_case.primary_clinician.get_full_name|default:latest_case.primary_clinician.username }}</strong></div>
+<div><span class="nf-label">MRI report</span><strong>{% if latest_case_report %}{{ latest_case_report.get_status_display }}{% else %}Not started{% endif %}</strong></div>
+  </div>
+  {% else %}
+  <div class="nf-empty-state">
+<div class="nf-empty-state__icon"><i class="fas fa-folder-open" aria-hidden="true"></i></div>
+<div>
+  <h3>No evaluation opened</h3>
+  <p>Start an evaluation case before collecting assessment evidence.</p>
+</div><a class="nf-btn" href="{% url 'screening_overview' %}">Start assessment</a>
+  </div>
+  {% endif %}
+</section>
+
+<section class="nf-section-heading">
+  <div>
+<p class="nf-eyebrow">Latest evidence</p>
+<h2>Evidence at a glance</h2>
+  </div>
+</section>
+<div class="nf-evidence-grid nf-patient-evidence">
+  <article class="nf-evidence-card nf-evidence-card--cognition"><span class="nf-label">Cognition</span>{% if latest_case.cognitive_assessments.first %}<h3>{{ latest_case.cognitive_assessments.first.assessment_name }}</h3>
+<strong>{% if latest_case.cognitive_assessments.first.total_score != None %}{{ latest_case.cognitive_assessments.first.total_score }}{% else %}Score not recorded{% endif %}{% if latest_case.cognitive_assessments.first.maximum_score %} / {{ latest_case.cognitive_assessments.first.maximum_score }}{% endif %}</strong>
+<p>{{ latest_case.cognitive_assessments.first.assessment_date|date:"j M Y" }}</p>{% else %}<h3>Not recorded</h3>
+<p>Add a cognitive assessment to anchor the case.</p>{% endif %}
+  </article>
+  <article class="nf-evidence-card nf-evidence-card--function"><span class="nf-label">Daily function</span>{% if latest_case.functional_assessments.first %}<h3>Functional observations</h3><strong>{{ latest_case.functional_assessments.count }}</strong>
+<p>Recorded domains</p>{% else %}<h3>Not recorded</h3>
+<p>Clinician observations about everyday independence are stored separately from MRI model results.</p>{% endif %}
+  </article>
+  <article class="nf-evidence-card nf-evidence-card--mri"><span class="nf-label">MRI</span>{% if mri_cases %}<h3>{{ mri_cases.0.get_assessment_level_display|default:mri_cases.0.get_status_display }}</h3><strong>{{ mri_cases.0.scan_date|date:"j M Y" }}</strong>
+<p>Model classification</p>{% else %}<h3>Not recorded</h3>
+<p>No MRI study is linked to this patient.</p>{% endif %}
+  </article>
+  {% if voice_enabled %}<article class="nf-evidence-card nf-evidence-card--voice"><span
+  class="nf-label">Voice</span>{% if screenings %}<h3>{{ screenings.0.get_outcome_display }}</h3><strong>{{ screenings.0.created_at|date:"j M Y" }}</strong>
+<p>Reliability {{ screenings.0.reliability_score|floatformat:2 }}</p>{% else %}<h3>Not recorded</h3>
+<p>No voice assessment is linked to this patient.</p>{% endif %}
+  </article>{% endif %}
+</div>
 
 <section class="nf-card nf-summary-panel" style="margin-bottom:20px;">
   <div class="nf-card-heading">
@@ -37,93 +89,36 @@
       import{% endif %}</span>{% endif %}
   </div>
   {% if clinical_snapshot.rows %}
-  <dl class="nf-detail-list" style="margin-top:14px;">
-    <dt>Sex</dt>
-    <dd>{{ patient.get_sex_display }}</dd>
-    {% for row in clinical_snapshot.rows %}<dt>{{ row.label }}</dt>
-    <dd>{{ row.value }}</dd>{% endfor %}
+  {% if clinical_snapshot.sex_conflict %}<p class="nf-inline-warning">Sex differs between the patient profile ({{ clinical_snapshot.sex_display }}) and the latest clinical snapshot ({{ clinical_snapshot.snapshot_sex_display }}). Confirm the correct value before another MRI analysis.</p>{% endif %}
+  <dl class="nf-clinical-snapshot-grid">
+    <div><dt>Sex</dt><dd>{{ clinical_snapshot.sex_display }}</dd></div>
+    {% for row in clinical_snapshot.rows %}<div><dt>{{ row.label }}</dt><dd>{{ row.value }}</dd></div>{% endfor %}
   </dl>
   {% else %}
   <p class="nf-empty">No clinical values recorded yet for this patient.</p>
   {% endif %}
 </section>
 
-<nav class="nf-context-nav" aria-label="Patient record sections">
-  <a class="is-active" href="{% url 'patient_detail' patient.id %}">Overview</a>
-  <a href="{% url 'patient_timeline' patient.id %}">Timeline</a>
-  <a href="#evaluations">Evaluations</a>
-  <a href="#reports">Reports</a>
-  <a href="#appointments">Appointments</a>
-  <a href="#notes">Notes</a>
+<nav class="nf-context-nav nf-patient-tabs" aria-label="Patient record sections" role="tablist">
+  <a id="patient-tab-evaluations" role="tab" aria-selected="{% if active_tab == 'evaluations' %}true{% else %}false{% endif %}" class="{% if active_tab == 'evaluations' %}is-active{% endif %}" data-record-tab="evaluations" href="{% url 'patient_detail' patient.id %}?section=evaluations">Evaluations</a>
+  <a id="patient-tab-reports" role="tab" aria-selected="{% if active_tab == 'reports' %}true{% else %}false{% endif %}" class="{% if active_tab == 'reports' %}is-active{% endif %}" data-record-tab="reports" href="{% url 'patient_detail' patient.id %}?section=reports">Reports</a>
+  <a id="patient-tab-appointments" role="tab" aria-selected="{% if active_tab == 'appointments' %}true{% else %}false{% endif %}" class="{% if active_tab == 'appointments' %}is-active{% endif %}" data-record-tab="appointments" href="{% url 'patient_detail' patient.id %}?section=appointments">Appointments</a>
+  <a id="patient-tab-wellness" role="tab" aria-selected="{% if active_tab == 'wellness' %}true{% else %}false{% endif %}" class="{% if active_tab == 'wellness' %}is-active{% endif %}" data-record-tab="wellness" href="{% url 'patient_detail' patient.id %}?section=wellness">Wellness</a>
+  <a id="patient-tab-timeline" role="tab" aria-selected="{% if active_tab == 'timeline' %}true{% else %}false{% endif %}" class="{% if active_tab == 'timeline' %}is-active{% endif %}" data-record-tab="timeline" href="{% url 'patient_detail' patient.id %}?section=timeline">Timeline</a>
 </nav>
 
-<div class="nf-patient-layout">
+<div class="nf-patient-layout" id="patient-tab-content" aria-live="polite">
   <main class="nf-patient-main">
-    <section class="nf-section-heading">
-      <div>
-        <p class="nf-eyebrow">Clinical summary</p>
-        <h2>Current evaluation</h2>
-      </div>
-      {% if latest_case %}<a class="nf-btn nf-btn--ghost" href="{% url 'evaluation_review' latest_case.id %}">Open
-        review</a>{% endif %}
-    </section>
-    <section class="nf-card nf-summary-panel">
-      {% if latest_case %}
-      <div class="nf-summary-grid">
-        <div><span class="nf-label">Status</span><strong>{{ latest_case.get_status_display }}</strong></div>
-        <div><span class="nf-label">Opened</span><strong>{{ latest_case.opened_at|date:"j M Y"|default:"Not opened" }}</strong></div>
-        <div><span class="nf-label">Clinician</span><strong>{{ latest_case.primary_clinician.get_full_name|default:latest_case.primary_clinician.username }}</strong></div>
-        <div><span class="nf-label">Review</span><strong>{% if latest_case.clinical_review.status == 'final' %}Reviewed{% else %}Draft / pending{% endif %}</strong></div>
-      </div>
-      {% else %}
-      <div class="nf-empty-state">
-        <div class="nf-empty-state__icon"><i class="fas fa-folder-open" aria-hidden="true"></i></div>
-        <div>
-          <h3>No evaluation opened</h3>
-          <p>Start an evaluation case before collecting assessment evidence.</p>
-        </div><a class="nf-btn" href="{% url 'screening_overview' %}">Start assessment</a>
-      </div>
-      {% endif %}
-    </section>
-
-    <section class="nf-section-heading">
-      <div>
-        <p class="nf-eyebrow">Latest evidence</p>
-        <h2>Evidence at a glance</h2>
-      </div>{% if latest_case %}<a class="nf-btn nf-btn--ghost" href="{% url 'evaluation_review' latest_case.id %}">Open
-        evidence board</a>{% endif %}
-    </section>
-    <div class="nf-evidence-grid">
-      <article class="nf-evidence-card nf-evidence-card--cognition"><span class="nf-label">Cognition</span>{% if latest_case.cognitive_assessments.first %}<h3>{{ latest_case.cognitive_assessments.first.assessment_name }}</h3>
-        <strong>{% if latest_case.cognitive_assessments.first.total_score != None %}{{ latest_case.cognitive_assessments.first.total_score }}{% else %}Score not recorded{% endif %}{% if latest_case.cognitive_assessments.first.maximum_score %} / {{ latest_case.cognitive_assessments.first.maximum_score }}{% endif %}</strong>
-        <p>{{ latest_case.cognitive_assessments.first.assessment_date|date:"j M Y" }}</p>{% else %}<h3>Not recorded</h3>
-        <p>Add a cognitive assessment to anchor the case.</p>{% endif %}
-      </article>
-      <article class="nf-evidence-card nf-evidence-card--function"><span class="nf-label">Function</span>{% if latest_case.functional_assessments.first %}<h3>Functional observations</h3><strong>{{ latest_case.functional_assessments.count }}</strong>
-        <p>Recorded domains</p>{% else %}<h3>Not recorded</h3>
-        <p>Functional change remains separate from model output.</p>{% endif %}
-      </article>
-      <article class="nf-evidence-card nf-evidence-card--mri"><span class="nf-label">MRI</span>{% if mri_cases %}<h3>{{ mri_cases.0.get_assessment_level_display|default:mri_cases.0.get_status_display }}</h3><strong>{{ mri_cases.0.scan_date|date:"j M Y" }}</strong>
-        <p>Model classification</p>{% else %}<h3>Not recorded</h3>
-        <p>No MRI study is linked to this patient.</p>{% endif %}
-      </article>
-      {% if voice_enabled %}<article class="nf-evidence-card nf-evidence-card--voice"><span
-          class="nf-label">Voice</span>{% if screenings %}<h3>{{ screenings.0.get_outcome_display }}</h3><strong>{{ screenings.0.created_at|date:"j M Y" }}</strong>
-        <p>Reliability {{ screenings.0.reliability_score|floatformat:2 }}</p>{% else %}<h3>Not recorded</h3>
-        <p>No voice assessment is linked to this patient.</p>{% endif %}
-      </article>{% endif %}
-    </div>
-
-    <section id="timeline" class="nf-section-heading">
+    {% if full_timeline %}<section id="timeline" class="nf-section-heading">
       <div>
         <p class="nf-eyebrow">Longitudinal record</p>
         <h2>{% if full_timeline %}Patient timeline{% else %}Recent timeline{% endif %}</h2>
       </div>{% if not full_timeline %}<a class="nf-btn nf-btn--ghost"
         href="{% url 'patient_timeline' patient.id %}">View full timeline</a>{% endif %}
-    </section>
+    </section>{% endif %}
     {% if full_timeline %}<nav class="nf-filter-nav" aria-label="Timeline filters">{% for value,label in timeline_filters %}<a class="{% if timeline_filter == value %}is-active{% endif %}"
-        href="?timeline={{ value }}">{{ label }}</a>{% endfor %}</nav>{% endif %}
-    <section class="nf-card">
+        href="?section=timeline&amp;timeline={{ value }}">{{ label }}</a>{% endfor %}</nav>{% endif %}
+    {% if full_timeline %}<section class="nf-card">
       {% if timeline_display %}<div class="nf-timeline">{% for event in timeline_display %}<article
           class="nf-timeline-event">
           <div class="nf-timeline-event__date">{{ event.at|date:"j M Y" }}</div>
@@ -140,8 +135,9 @@
           <p>Assessment and review events will appear here in date order.</p>
         </div>
       </div>{% endif %}
-    </section>
+    </section>{% endif %}
 
+    {% if active_tab == "evaluations" %}
     <section id="evaluations" class="nf-card">
       <div class="nf-card-heading">
         <h2>Evaluation cases</h2><a href="{% url 'screening_overview' %}">Open Screening</a>
@@ -159,12 +155,14 @@
               <td>{{ case.opened_at|date:"j M Y"|default:"Not opened" }}</td>
               <td><span class="nf-status">{{ case.get_status_display }}</span></td>
               <td>{{ case.primary_clinician.get_full_name|default:case.primary_clinician.username }}</td>
-              <td><a href="{% url 'evaluation_review' case.id %}">Review</a></td>
+              <td><a href="{% url 'report_create' patient.id %}">Create report</a></td>
             </tr>{% endfor %}</tbody>
         </table>
       </div>{% else %}<p class="nf-empty">No evaluation cases yet.</p>{% endif %}
     </section>
+    {% endif %}
 
+    {% if active_tab == "reports" %}
     <section id="reports" class="nf-card">
       <div class="nf-card-heading">
         <h2>Reports</h2><a href="{% url 'report_create' patient.id %}">New report</a>
@@ -187,7 +185,9 @@
         </table>
       </div>{% else %}<p class="nf-empty">No reports created for this patient.</p>{% endif %}
     </section>
+    {% endif %}
 
+    {% if active_tab == "evaluations" %}
     <section id="cognitive-activity" class="nf-card">
       <div class="nf-card-heading">
         <h2>Cognitive activity</h2><span class="nf-label">Patient app</span>
@@ -236,9 +236,22 @@
       </div>{% else %}<p class="nf-empty">No memory checks recorded yet.</p>{% endif %}
       {% endif %}
     </section>
-  </main>
-
-  <aside class="nf-patient-aside">
+    {% endif %}
+    {% if active_tab == "wellness" %}
+    <section id="wellness" class="nf-card">
+      <div class="nf-card-heading"><h2>Wellness check-ins</h2><span class="nf-label">Patient app</span></div>
+      {% if not patient.user_id %}<p class="nf-empty">Link a patient account to view wellness check-ins.</p>
+      {% elif wellness_entries %}<ul class="nf-list nf-wellness-list">{% for entry in wellness_entries %}<li class="nf-list-item nf-wellness-item">
+        <div><strong>{{ entry.entry_date|date:"j M Y" }} · {{ entry.get_mood_display }}</strong>
+          <span class="nf-list-sub">Score {{ entry.wellness_score }}/100 · Sleep {{ entry.sleep_hours }} h</span>
+          <span class="nf-list-sub">Water {{ entry.hydration_glasses }} glasses · Walk {{ entry.walk_minutes }} min</span>
+          {% if entry.notes %}<p class="nf-wellness-note">{{ entry.notes|truncatechars:140 }}</p>{% endif %}
+        </div>
+      </li>{% endfor %}</ul>
+      {% else %}<p class="nf-empty">No wellness check-ins recorded yet.</p>{% endif %}
+    </section>
+    {% endif %}
+    {% if active_tab == "appointments" %}
     <section id="appointments" class="nf-card">
       <div class="nf-card-heading">
         <h2>Follow-up</h2><a href="{% url 'appointments' %}">Schedule</a>
@@ -247,8 +260,15 @@
           <div><strong>{{ appointment.appointment_date|date:"j M Y" }}</strong><span class="nf-list-sub">{{ appointment.get_time_window_display }} · {{ appointment.get_status_display }}</span></div>
         </li>{% endfor %}</ul>{% else %}<p class="nf-empty">No upcoming appointments.</p>{% endif %}
     </section>
-    <section id="notes" class="nf-card">
-      <h2>Notes</h2>
+    {% endif %}
+  </main>
+
+  <aside class="nf-patient-aside">
+
+
+
+    <section class="nf-card">
+      <h2>Clinical notes</h2>
       <p class="nf-note-text">{{ patient.notes|default:"No clinician notes recorded yet." }}</p><a
         class="nf-btn nf-btn--ghost" href="{% url 'patient_edit' patient.id %}">Edit patient record</a>
     </section>
@@ -266,3 +286,5 @@
   </aside>
 </div>
 {% endblock %}
+
+{% block extra_js %}<script src="{% static 'core/js/patient_record_tabs.js' %}?v=record-tabs-v1"></script>{% endblock %}

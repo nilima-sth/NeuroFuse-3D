@@ -1,0 +1,10 @@
+flowchart LR
+    MRI["T1 MRI"] --> Prep["Preprocessing and QC"]
+    Prep --> CNN["3 ResNet34 checkpoints"]
+    CNN --> Average["Average MRI probability"]
+    Clinical["Clinical measurements, including MMSE"] --> Fusion["XGBoost fusion"]
+    Average --> Fusion
+    Fusion --> Review["Clinician review and signed report"]
+    Review --> Release["Explicit patient release"]
+    Audio["Speech recording"] --> Speech["Separate descriptive measurements"]
+    Speech --> Review

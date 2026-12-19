@@ -49,8 +49,8 @@
     </div>
     {% endfor %}
     <p class="nf-meta">
-      Three bands, matching what the MRI model can distinguish. Very Mild and
-      Mild are merged into Early Impairment during training.
+      These are clinician-recorded patient stages. The current MRI Fusion Model
+      reports Non-impaired (CDR = 0) and Impaired (CDR ≥ 0.5); its output does not assign a patient stage automatically.
     </p>
     {% else %}
     <p class="nf-empty">No patients yet. <a href="{% url 'patient_create' %}">Add one</a>.</p>

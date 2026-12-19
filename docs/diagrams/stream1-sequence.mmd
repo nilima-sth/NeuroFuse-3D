@@ -1,0 +1,18 @@
+sequenceDiagram
+    actor Clinician
+    participant App as Application
+    participant MRI as MRI processing
+    actor Patient
+    Clinician->>App: Upload MRI + clinical data
+    App->>App: Check inputs and save job
+    App-->>Clinician: Analysis queued
+    App->>MRI: Queue MRI analysis
+    MRI->>MRI: Prepare scan and run fusion
+    MRI-->>App: Probabilities + QC
+    App->>App: Save result
+    Clinician->>App: Open MRI result
+    App-->>Clinician: Show probabilities
+    Clinician->>App: Review and sign report
+    Clinician->>App: Release result
+    Patient->>App: Open report
+    App-->>Patient: Show signed, released report

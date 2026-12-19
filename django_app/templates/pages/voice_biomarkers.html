@@ -1,59 +1,61 @@
 {% extends "base_nf.html" %}
+{% load static %}
 {% block title %}Speech measurements · NeuroFuse-3D{% endblock %}
 {% block page_title %}Speech measurements{% endblock %}
 {% block page_actions %}<a class="nf-btn nf-btn--ghost" href="{% url 'patient_detail' patient.id %}">Back to patient</a>{% endblock %}
 {% block content %}
 <header class="nf-page-section-intro">
-  <p class="nf-eyebrow">Stream 2 · Speech assessment</p>
+  <p class="nf-eyebrow">Stream 2 · Speech research</p>
   <h1>Speech measurements</h1>
-  <p>{{ patient.full_name }} · Descriptive recording measurements for clinician review.</p>
+  <p>{{ patient.full_name }} · Research context and recording measurements for clinician review.</p>
 </header>
-<div class="nf-assessment-layout">
+<section class="nf-card nf-speech-research" aria-labelledby="speech-research-title">
+  <p class="nf-eyebrow">Research summary</p>
+  <h2 id="speech-research-title">Why look at a short speech sample?</h2>
+  <p>Researchers study how people describe a picture or tell a story. They look at speaking pace, quiet stretches and the words used. These patterns may add context to a clinical conversation, but vary from person to person and cannot diagnose Alzheimer's disease on their own.</p>
+  <div class="nf-speech-research__grid">
+    <div><h3>What we studied</h3><p>We checked 108 recordings in the ADReSS research training set: 54 from people with Alzheimer's disease and 54 from a comparison group. We checked whether basic timing and transcript measurements could be collected reliably. This was a feasibility study, not a trained clinical classifier.</p></div>
+    <div><h3>What this page measures</h3><p>After a clinician uploads a recording, the app measures its duration and quiet portions. An optional English transcript adds an approximate word count per recording minute. The audio and transcript are discarded after measurement.</p></div>
+    <div><h3>How to use the result</h3><p>Check recording quality first. A quiet stretch could mean thinking time, a break in the task or a microphone issue. Compare visits only when the speaking task and recording conditions are alike, then discuss any concern with the patient.</p></div>
+  </div>
+  <details class="nf-speech-research__sources"><summary>Research sources and limits</summary>
+    <p>The ADReSS challenge supplied balanced research recordings. A review of picture-description studies reported group-level differences in speech pace, fluency and language. The full-recording measurements on this page are not directly comparable with the participant-only measurements from our research analysis.</p>
+    <p><a href="https://www.isca-archive.org/interspeech_2020/luz20_interspeech.pdf" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">ADReSS challenge paper</a> · <a href="https://pubmed.ncbi.nlm.nih.gov/30103314/" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Review of connected speech research</a></p>
+  </details>
+</section>
+<div class="nf-assessment-layout nf-speech-assessment">
   <section class="nf-card">
-    <h2>Assess a recording</h2>
-    <p class="nf-meta">Use a single-speaker mono PCM WAV at 8–48 kHz, 5–180 seconds, up to 20 MB. Keep the task, microphone and environment consistent for comparisons.</p>
-    <p class="nf-meta">Only measurements are saved. Audio and transcript text are processed locally and discarded after the request.</p>
+    <p class="nf-eyebrow">New assessment</p><h2>Measure a recording</h2>
+    {% if allow_demo %}<div class="nf-speech-demo-note"><strong>Testing without a person's voice?</strong><p>Choose the synthetic demo WAV file and tick “synthetic demo recording” below. Leave the picture, patient voice and consent confirmations unticked. Demo sound only checks the upload and measurement flow.</p></div>{% endif %}
+    <figure class="nf-speech-picture">
+      <img src="{% static 'core/images/cookie_jar.jpg' %}" alt="Cookie Jar picture: children reaching for cookies while an adult stands by an overflowing sink" loading="lazy">
+      <figcaption><strong>Picture for this assessment: Cookie Jar</strong><span>Ask the patient to describe what is happening in this picture. Upload a recording of that description below.</span></figcaption>
+    </figure>
+    <p class="nf-meta">Use a recording with only the patient's voice. For a useful comparison, repeat the same prompt in a similar room with the same microphone.</p>
+    <p class="nf-meta">Upload a mono PCM WAV file, 5 seconds to 3 minutes long, up to 20 MB. Only measurements are saved; audio and transcript text are discarded after processing.</p>
     <form method="post" enctype="multipart/form-data" novalidate>
-      {% csrf_token %}
-      {{ form.non_field_errors }}
-      {% for field in form %}
-      <div class="nf-field">
-        {% if field.field.widget.input_type == 'checkbox' %}
-        <label>{{ field }} {{ field.label }}</label>
-        {% else %}
-        <label class="nf-label" for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}
-        {% endif %}
-        {% if field.help_text %}<p class="nf-meta">{{ field.help_text }}</p>{% endif %}
-        {% for error in field.errors %}<p class="nf-err" role="alert">{{ error }}</p>{% endfor %}
-      </div>
-      {% endfor %}
+      {% csrf_token %}{{ form.non_field_errors }}
+      {% for field in form %}<div class="nf-field">
+        {% if field.field.widget.input_type == 'checkbox' %}<label>{{ field }} {{ field.label }}</label>{% else %}<label class="nf-label" for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{% endif %}
+        {% if field.help_text %}<p class="nf-meta">{{ field.help_text }}</p>{% endif %}{% for error in field.errors %}<p class="nf-err" role="alert">{{ error }}</p>{% endfor %}
+      </div>{% endfor %}
       <button class="nf-btn" type="submit">Measure and save</button>
     </form>
   </section>
   <div class="nf-assessment-side">
-    <section class="nf-card">
-      <p class="nf-eyebrow">Latest saved assessment</p>
-      {% if latest %}
-      <h2>Measurements saved</h2>
-      <p class="nf-meta">{{ latest.created_at|date:"j M Y, H:i" }} · {{ latest.get_language_display }} · {{ latest.task_reference }}</p>
+    <section class="nf-card" aria-labelledby="speech-result-title">
+      <p class="nf-eyebrow">Clinician-facing result</p>
+      {% if latest %}<h2 id="speech-result-title">Latest speech measurements</h2><p class="nf-meta">Saved {{ latest.created_at|date:"j M Y, H:i" }} · {% if latest.measurements.demo_recording %}Synthetic demo recording{% else %}{{ latest.get_language_display }} · {% if latest.task_reference == picture_prompt_id %}Cookie Jar picture{% else %}{{ latest.task_reference }}{% endif %}{% endif %}</p>
+      {% if latest.task_reference == picture_prompt_id %}<figure class="nf-speech-picture nf-speech-picture--result"><img src="{% static 'core/images/cookie_jar.jpg' %}" alt="Cookie Jar picture used for this assessment" loading="lazy"><figcaption>Picture used for this assessment</figcaption></figure>{% endif %}
       {% for flag in latest.quality_flags %}<p class="nf-flash nf-flash--error">{{ flag }}</p>{% endfor %}
-      <dl class="nf-detail-list">{% for label,value in measurement_rows %}<dt>{{ label }}</dt><dd>{{ value }}</dd>{% endfor %}</dl>
-      <h3>Comparison with previous assessment</h3>
-      {% if previous %}<p class="nf-meta">Previous upload: {{ previous.created_at|date:"j M Y, H:i" }}</p>{% endif %}
-      {% for sentence in summary_sentences %}<p>{{ sentence }}</p>{% endfor %}
-      {% else %}<h2>No assessment recorded</h2><p>Upload a recording to create a baseline measurement record.</p>{% endif %}
-      <p class="nf-meta">Low-energy intervals use a fixed −40 dBFS threshold and a minimum duration of 250 ms. They are affected by recording level and noise and are not a validated measure of linguistic pauses or voiced speech.</p>
-      <p class="nf-meta">These measurements do not provide an Alzheimer's classification. Clinical significance requires separate validation and clinician interpretation.</p>
+      <dl class="nf-detail-list nf-speech-measurements">{% for label,value in measurement_rows %}<dt>{{ label }}</dt><dd>{{ value }}</dd>{% endfor %}</dl>
+      <div class="nf-speech-interpretation"><h3>What these measurements mean</h3>{% for note in clinician_notes %}<p>{{ note }}</p>{% endfor %}</div>
+      <h3>{% if latest.measurements.demo_recording %}Demo status{% else %}Compared with the previous recording{% endif %}</h3>{% if previous and not latest.measurements.demo_recording %}<p class="nf-meta">Previous upload: {{ previous.created_at|date:"j M Y, H:i" }}</p>{% endif %}{% for sentence in summary_sentences %}<p>{{ sentence }}</p>{% endfor %}
+      {% else %}<h2 id="speech-result-title">No recording measured yet</h2><p>Upload a consented recording to create the first measurement record for this patient.</p>{% endif %}
+      <p class="nf-meta">This page measures sound level, not the reason for a pause. It does not produce a dementia classification or clinical risk score.</p>
     </section>
-    <section class="nf-card">
-      <h2>Assessment history</h2><p class="nf-meta">Most recent 20 uploads; dates are upload times.</p>
-      {% for item in history_rows %}
-      <details class="nf-technical-details">
-        <summary>{{ item.assessment.created_at|date:"j M Y, H:i" }} · {{ item.assessment.task_reference }} · {{ item.assessment.get_language_display }}{% if item.assessment.quality_flags %} · Quality notices{% endif %}</summary>
-        <dl class="nf-detail-list">{% for label,value in item.measurements %}<dt>{{ label }}</dt><dd>{{ value }}</dd>{% endfor %}</dl>
-        {% for flag in item.assessment.quality_flags %}<p class="nf-meta">{{ flag }}</p>{% endfor %}
-      </details>
-      {% empty %}<p>No recordings assessed.</p>{% endfor %}
+    <section class="nf-card"><h2>Assessment history</h2><p class="nf-meta">Most recent 20 uploads. Dates show when measurements were saved.</p>
+      {% for item in history_rows %}<details class="nf-technical-details"><summary>{{ item.assessment.created_at|date:"j M Y, H:i" }} · {% if item.assessment.measurements.demo_recording %}Synthetic demo recording{% elif item.assessment.task_reference == picture_prompt_id %}Cookie Jar picture{% else %}{{ item.assessment.task_reference }}{% endif %}{% if not item.assessment.measurements.demo_recording %} · {{ item.assessment.get_language_display }}{% endif %}{% if item.assessment.quality_flags %} · Quality notices{% endif %}</summary>{% if item.assessment.task_reference == picture_prompt_id %}<figure class="nf-speech-picture nf-speech-picture--result"><img src="{% static 'core/images/cookie_jar.jpg' %}" alt="Cookie Jar picture used for this assessment" loading="lazy"><figcaption>Picture used for this assessment</figcaption></figure>{% endif %}<dl class="nf-detail-list">{% for label,value in item.measurements %}<dt>{{ label }}</dt><dd>{{ value }}</dd>{% endfor %}</dl>{% for flag in item.assessment.quality_flags %}<p class="nf-meta">{{ flag }}</p>{% endfor %}</details>{% empty %}<p>No recordings assessed.</p>{% endfor %}
     </section>
   </div>
 </div>

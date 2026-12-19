@@ -1,5 +1,4 @@
 import datetime
-from unittest import skip
 
 from django.contrib.auth import authenticate, get_user_model
 from django.contrib.auth.models import AnonymousUser
@@ -12,15 +11,9 @@ from django.utils import timezone
 from .models import (
     VoiceScreening,
     Appointment,
-    CareProfile,
-    ChatMessage,
     CognitiveGameResult,
-    DoctorVisit,
-    CareAlert,
     DoctorProfile,
-    HealthNote,
     InferenceJob,
-    MemoryTestResult,
     ModelRun,
     MRICase,
     Patient,
@@ -29,7 +22,6 @@ from .models import (
     WellnessEntry,
 )
 from .test_factories import make_doctor
-
 
 from .views import doctor_required, get_available_doctors_for_slot, is_doctor
 
@@ -49,33 +41,6 @@ class PublicRouteTests(TestCase):
                 response = self.client.get(reverse(name))
                 self.assertEqual(response.status_code, 302)
                 self.assertIn(reverse("login"), response.url)
-
-    def test_public_assistant_state_is_limited(self):
-        response = self.client.get("/memory-assistant/state/")
-        self.assertEqual(response.status_code, 404)
-        self.assertEqual(ChatMessage.objects.count(), 0)
-
-    def test_public_assistant_message_does_not_save_private_chat_records(self):
-        response = self.client.post(
-            "/memory-assistant/message/",
-            {"message": "What is Alzheimer"},
-        )
-        self.assertEqual(response.status_code, 404)
-        self.assertEqual(ChatMessage.objects.count(), 0)
-
-    def test_public_cannot_create_protected_assistant_data(self):
-        response = self.client.post(
-            "/memory-assistant/reminders/",
-            {
-                "reminder_type": "medicine",
-                "title": "Morning tablets",
-                "reminder_at": "2026-05-02T08:00",
-                "notes": "After breakfast",
-            },
-        )
-
-        self.assertEqual(response.status_code, 404)
-        self.assertEqual(Reminder.objects.count(), 0)
 
     def test_public_cannot_save_game_result(self):
         response = self.client.post(
@@ -200,198 +165,6 @@ class AuthenticatedWorkspaceTests(TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertEqual(WellnessEntry.objects.count(), 1)
 
-    @skip("Retired memory assistant route; removal is covered by AssistantRemovedTests")
-    def test_private_assistant_state_bootstraps_welcome_message(self):
-        response = self.client.get(reverse("memory_assistant_state"))
-
-        self.assertEqual(response.status_code, 200)
-        payload = response.json()["state"]
-        self.assertTrue(payload["can_manage_care"])
-        self.assertTrue(payload["messages"])
-        self.assertEqual(ChatMessage.objects.filter(role=ChatMessage.Role.BOT).count(), 1)
-
-    @skip("Retired memory assistant route; removal is covered by AssistantRemovedTests")
-    def test_private_assistant_chat_is_isolated_per_user(self):
-        self.client.post(
-            reverse("memory_assistant_message"),
-            {"message": "set a reminder for April 26 2026 2:14 pm for medicine"},
-        )
-
-        other_user = User.objects.create_user(username="second", password="StrongPass123")
-        self.client.logout()
-        self.client.login(username="second", password="StrongPass123")
-
-        response = self.client.get(reverse("memory_assistant_state"))
-
-        self.assertEqual(response.status_code, 200)
-        messages = response.json()["state"]["messages"]
-        self.assertEqual(len(messages), 1)
-        self.assertIn("memory support companion", messages[0]["message"].lower())
-
-    @skip("Retired memory assistant route; removal is covered by AssistantRemovedTests")
-    def test_private_assistant_message_saves_chat_messages(self):
-        response = self.client.post(
-            reverse("memory_assistant_message"),
-            {"message": "I need a memory test"},
-        )
-
-        self.assertEqual(response.status_code, 200)
-        self.assertGreaterEqual(ChatMessage.objects.count(), 2)
-        self.assertTrue(response.json()["state"]["can_manage_care"])
-
-    @skip("Retired memory assistant route; reminder form remains tested separately")
-    def test_private_assistant_can_create_reminder_from_text(self):
-        response = self.client.post(
-            reverse("memory_assistant_message"),
-            {"message": "Reminder: medicine; Title: Morning tablets; When: 2026-05-02 08:00; Notes: after breakfast"},
-        )
-
-        self.assertEqual(response.status_code, 200)
-        reminder = Reminder.objects.get()
-        self.assertEqual(reminder.title, "Morning tablets")
-        self.assertEqual(reminder.reminder_type, Reminder.ReminderType.MEDICINE)
-        self.assertTrue(response.json()["state"]["can_manage_care"])
-
-    @skip("Retired memory assistant route; reminder form remains tested separately")
-    def test_private_assistant_can_create_reminder_from_natural_language(self):
-        response = self.client.post(
-            reverse("memory_assistant_message"),
-            {"message": "set a reminder for April 26 2026 2:14 pm for medicine"},
-        )
-
-        self.assertEqual(response.status_code, 200)
-        reminder = Reminder.objects.get()
-        self.assertEqual(reminder.reminder_type, Reminder.ReminderType.MEDICINE)
-        local_reminder = timezone.localtime(reminder.reminder_at)
-        self.assertEqual(local_reminder.hour, 14)
-        self.assertEqual(local_reminder.minute, 14)
-
-    @skip("Retired memory assistant route; appointment booking remains tested separately")
-    def test_private_assistant_can_create_appointment_from_text(self):
-        response = self.client.post(
-            reverse("memory_assistant_message"),
-            {
-                "message": (
-                    "Appointment: Mina; Email: mina@example.com; Date: 2026-05-09; "
-                    "Time: 15:00; Notes: Caregiver attending"
-                )
-            },
-        )
-
-        self.assertEqual(response.status_code, 200)
-        appointment = Appointment.objects.get()
-        self.assertEqual(appointment.patient_name, "Mina")
-        self.assertEqual(Reminder.objects.filter(reminder_type=Reminder.ReminderType.APPOINTMENT).count(), 1)
-
-    @skip("Retired memory assistant route; appointment booking remains tested separately")
-    def test_private_assistant_reports_unavailable_appointment_slot(self):
-        tomorrow = timezone.localdate() + datetime.timedelta(days=1)
-        Appointment.objects.create(
-            patient_name="Booked",
-            email="booked@example.com",
-            appointment_date=tomorrow,
-            appointment_time=datetime.time(14, 0),
-            time_window="afternoon",
-        )
-
-        response = self.client.post(
-            reverse("memory_assistant_message"),
-            {"message": "set an appointment for tomorrow 2pm"},
-        )
-
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(Appointment.objects.count(), 1)
-        bot_text = response.json()["state"]["messages"][-1]["message"].lower()
-        self.assertIn("sorry", bot_text)
-        self.assertIn("not available", bot_text)
-
-    @skip("Retired memory assistant route; appointment booking remains tested separately")
-    def test_private_assistant_answers_next_available_appointment(self):
-        response = self.client.post(
-            reverse("memory_assistant_message"),
-            {"message": "when can i get next appointment"},
-        )
-
-        self.assertEqual(response.status_code, 200)
-        bot_text = response.json()["state"]["messages"][-1]["message"].lower()
-        self.assertIn("next available appointment", bot_text)
-
-    @skip("Retired memory assistant route; doctor directory remains tested separately")
-    def test_private_assistant_lists_available_doctors(self):
-        profile, _ = CareProfile.objects.get_or_create(user=self.user)
-        profile.doctor_name = "Dr Sharma"
-        profile.save(update_fields=["doctor_name", "updated_at"])
-        response = self.client.post(
-            reverse("memory_assistant_message"),
-            {"message": "who are the doctors available"},
-        )
-
-        self.assertEqual(response.status_code, 200)
-        bot_text = response.json()["state"]["messages"][-1]["message"]
-        self.assertIn("Dr Sharma", bot_text)
-
-    @skip("Retired memory assistant route; its profile and visit endpoints are unavailable")
-    def test_profile_and_doctor_visit_save(self):
-        profile_response = self.client.post(
-            reverse("memory_assistant_profile_save"),
-            {
-                "patient_name": "Sita",
-                "caregiver_name": "Anita",
-                "caregiver_contact": "555-0100",
-                "family_contact_name": "Ramesh",
-                "family_contact": "555-0200",
-                "doctor_name": "Dr Sharma",
-                "doctor_contact": "555-0300",
-                "next_checkup": "2026-05-06T09:30",
-                "doctor_advice": "Daily walk",
-                "home_address": "Kathmandu",
-                "clinic_address": "Memory Clinic",
-                "hospital_address": "City Hospital",
-                "alert_threshold": 2,
-            },
-        )
-
-        self.assertEqual(profile_response.status_code, 200)
-        profile = CareProfile.objects.get(user=self.user)
-        self.assertEqual(profile.patient_name, "Sita")
-        self.assertEqual(profile.alert_threshold, 2)
-
-        visit_response = self.client.post(
-            reverse("memory_assistant_doctor_visit_create"),
-            {
-                "visit_date": "2026-05-01",
-                "visited": "on",
-                "doctor_name": "Dr Sharma",
-                "advice": "Continue exercise",
-                "next_checkup": "2026-05-12T11:00",
-                "notes": "Review in two weeks",
-            },
-        )
-
-        self.assertEqual(visit_response.status_code, 200)
-        self.assertEqual(DoctorVisit.objects.count(), 1)
-        profile.refresh_from_db()
-        self.assertEqual(profile.doctor_name, "Dr Sharma")
-
-    @skip("Retired memory assistant route; appointment booking remains tested separately")
-    def test_assistant_appointment_endpoint_creates_records(self):
-        appointment_date = timezone.localdate() + datetime.timedelta(days=7)
-        response = self.client.post(
-            reverse("memory_assistant_appointment_create"),
-            {
-                "patient_name": "Mina",
-                "email": "mina@example.com",
-                "appointment_date": appointment_date.isoformat(),
-                "appointment_time": "15:00",
-                "time_window": "afternoon",
-                "notes": "Caregiver attending",
-            },
-        )
-
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(Appointment.objects.count(), 1)
-        self.assertEqual(Reminder.objects.filter(reminder_type=Reminder.ReminderType.APPOINTMENT).count(), 1)
-
     def test_logged_in_user_can_save_game_result(self):
         response = self.client.post(
             reverse("save_game_result"),
@@ -410,8 +183,8 @@ class AuthenticatedWorkspaceTests(TestCase):
         self.assertEqual(result.game_type, CognitiveGameResult.GameType.NUMBER_SEQUENCE)
         self.assertTrue(result.is_successful)
 
-
 from unittest.mock import patch
+
 
 class VoiceValidationTests(TestCase):
     def setUp(self):
@@ -751,7 +524,7 @@ class MRICaseDataIsolationTests(TestCase):
             user=self.user_a,
             scan_reference="USER-A-SCAN",
             scan_date="2026-06-12",
-            assessment_level=MRICase.AssessmentLevel.NON_DEMENTED,
+            assessment_level=MRICase.AssessmentLevel.NON_IMPAIRED,
             status=MRICase.Status.COMPLETE
         )
         
@@ -760,7 +533,7 @@ class MRICaseDataIsolationTests(TestCase):
             user=self.user_b,
             scan_reference="USER-B-SCAN",
             scan_date="2026-06-12",
-            assessment_level=MRICase.AssessmentLevel.NON_DEMENTED,
+            assessment_level=MRICase.AssessmentLevel.NON_IMPAIRED,
             status=MRICase.Status.COMPLETE
         )
 
@@ -800,13 +573,9 @@ class MRICaseDataIsolationTests(TestCase):
         response = self.client.get(reverse("mri_case_detail", kwargs={"case_id": self.case_a.pk}))
         self.assertEqual(response.status_code, 200)
 
-
-
-
 # ---------------------------------------------------------------------------
 # Authentication, roles, and access control
 # ---------------------------------------------------------------------------
-
 
 class PatientSignupTests(TestCase):
     """Public registration. Must only ever produce patient accounts."""
@@ -1249,52 +1018,6 @@ class PerUserIsolationTests(TestCase):
         response = self.client.get(reverse("dashboard"))
         self.assertEqual(response.context["game_sessions_count"], 3)
 
-    @skip("Retired memory assistant profile endpoint; protected data routes are tested separately")
-    def test_care_profile_is_not_shared(self):
-        """Previously a single row (pk=1) served every account."""
-        self._login(self.alice)
-        self.client.post(reverse("memory_assistant_profile_save"), {
-            "patient_name": "Alice Patient", "caregiver_name": "", "caregiver_contact": "",
-            "family_contact_name": "", "family_contact": "", "doctor_name": "",
-            "doctor_contact": "", "doctor_advice": "", "home_address": "",
-            "clinic_address": "", "hospital_address": "", "alert_threshold": 3,
-        })
-        self._login(self.bob)
-        state = self.client.get(reverse("memory_assistant_state")).json()["state"]
-        self.assertNotEqual(state["profile"]["patient_name"], "Alice Patient")
-        self.assertEqual(CareProfile.objects.count(), 2)
-
-    @skip("Retired memory assistant state endpoint; protected data routes are tested separately")
-    def test_assistant_state_hides_other_users_care_data(self):
-        CareAlert.objects.create(
-            user=self.alice, alert_type=CareAlert.AlertType.MEMORY, message="alice alert",
-        )
-        HealthNote.objects.create(
-            user=self.alice, note_type=HealthNote.NoteType.DAILY,
-            title="alice note", details="private",
-        )
-        MemoryTestResult.objects.create(
-            user=self.alice, test_type=MemoryTestResult.TestType.ORIENTATION,
-            prompt="p", expected_answer="a", user_answer="a", is_correct=True, score=1,
-        )
-        self._login(self.bob)
-        state = self.client.get(reverse("memory_assistant_state")).json()["state"]
-        self.assertEqual(state["alerts"], [])
-        self.assertEqual(state["health_notes"], [])
-        self.assertEqual(state["memory_results"], [])
-
-    def test_cannot_resolve_another_users_alert(self):
-        alert = CareAlert.objects.create(
-            user=self.alice, alert_type=CareAlert.AlertType.MEMORY, message="alice alert",
-        )
-        self._login(self.bob)
-        response = self.client.post(
-            f"/memory-assistant/alerts/{alert.pk}/resolve/"
-        )
-        self.assertEqual(response.status_code, 404)
-        alert.refresh_from_db()
-        self.assertTrue(alert.is_active)
-
 
 class DoctorDirectoryTests(TestCase):
     """Appointments must be reachable from the clinician's account.
@@ -1607,11 +1330,22 @@ class NeuroFuseShellTests(TestCase):
         html = self._shell(self.doctor)
         self.assertEqual(re.findall(r'https?://[^/"\']+', html), [])
 
-    def test_initials_come_from_the_profile_name(self):
-        self.assertIn(">NS<", self._shell(self.doctor))
+    def test_default_avatar_links_to_the_profile_page_without_a_photo(self):
+        for user in (self.doctor, self.patient):
+            html = self._shell(user)
+            self.assertIn(reverse("account_profile"), html)
+            self.assertIn("core/images/default-avatar.svg", html)
+            self.assertNotIn(reverse("own_profile_photo"), html)
+            # The email remains available as a hover title for identification.
+            self.assertIn(f'title="{user.email}"', html)
 
-    def test_initials_fall_back_to_email_without_a_name(self):
-        self.assertIn(">PA<", self._shell(self.patient))
+    def test_uploaded_photo_is_served_through_the_profile_photo_route(self):
+        self.doctor.profile.avatar.name = "profile_photos/example.png"
+        self.doctor.profile.save()
+        html = self._shell(self.doctor)
+        self.assertIn(reverse("own_profile_photo"), html)
+        self.assertNotIn("core/images/default-avatar.svg", html)
+        self.assertNotIn("profile_photos/example.png", html)  # no direct media path leaks
 
     def test_nav_urls_all_resolve(self):
         """A nav entry pointing at a missing route would 500 every page."""

@@ -1,0 +1,273 @@
+<?xml version="1.0" encoding="utf-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+  "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<svg xmlns:xlink="http://www.w3.org/1999/xlink" width="720pt" height="468pt" viewBox="0 0 720 468" xmlns="http://www.w3.org/2000/svg" version="1.1">
+ <metadata>
+  <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+   <cc:Work>
+    <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
+    <dc:date>2026-12-19T19:50:56.603142</dc:date>
+    <dc:format>image/svg+xml</dc:format>
+    <dc:creator>
+     <cc:Agent>
+      <dc:title>NeuroFuse-3D</dc:title>
+     </cc:Agent>
+    </dc:creator>
+   </cc:Work>
+  </rdf:RDF>
+ </metadata>
+ <defs>
+  <style type="text/css">*{stroke-linejoin: round; stroke-linecap: butt}</style>
+ </defs>
+ <g id="figure_1">
+  <g id="patch_1">
+   <path d="M 0 468 
+L 720 468 
+L 720 0 
+L 0 0 
+z
+" style="fill: #ffffff"/>
+  </g>
+  <g id="axes_1">
+   <g id="patch_2">
+    <path d="M 165.6 67.68 
+L 684 67.68 
+Q 691.2 67.68 691.2 74.88 
+L 691.2 355.68 
+Q 691.2 362.88 684 362.88 
+L 165.6 362.88 
+Q 158.4 362.88 158.4 355.68 
+L 158.4 74.88 
+Q 158.4 67.68 165.6 67.68 
+z
+" clip-path="url(#p6ac1768d9d)" style="fill: #fcfcfd; stroke-dasharray: 6,4.8; stroke-dashoffset: 0; stroke: #ccd3df; stroke-width: 1.2; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_3">
+    <path d="M 126 149.04 
+L 178.434752 149.04 
+" clip-path="url(#p6ac1768d9d)" style="fill: none; stroke: #758296; stroke-width: 1.4; stroke-linecap: round"/>
+    <path d="M 173.634752 146.64 
+L 178.434752 149.04 
+L 173.634752 151.44 
+z
+" clip-path="url(#p6ac1768d9d)" style="fill: #758296; stroke: #758296; stroke-width: 1.4; stroke-linecap: round"/>
+   </g>
+   <g id="patch_4">
+    <path d="M 126 230.4 
+L 147.6 230.4 
+L 147.6 177.84 
+L 178.434752 177.84 
+" clip-path="url(#p6ac1768d9d)" style="fill: none; stroke: #758296; stroke-width: 1.4; stroke-linecap: round"/>
+    <path d="M 173.634752 175.44 
+L 178.434752 177.84 
+L 173.634752 180.24 
+z
+" clip-path="url(#p6ac1768d9d)" style="fill: #758296; stroke: #758296; stroke-width: 1.4; stroke-linecap: round"/>
+   </g>
+   <g id="patch_5">
+    <path d="M 354.365248 147.6 
+L 480.834752 147.6 
+" clip-path="url(#p6ac1768d9d)" style="fill: none; stroke: #758296; stroke-width: 1.4; stroke-linecap: round"/>
+    <path d="M 359.165248 150 
+L 354.365248 147.6 
+L 359.165248 145.2 
+" clip-path="url(#p6ac1768d9d)" style="fill: none; stroke: #758296; stroke-width: 1.4; stroke-linecap: round"/>
+    <path d="M 476.034752 145.2 
+L 480.834752 147.6 
+L 476.034752 150 
+" clip-path="url(#p6ac1768d9d)" style="fill: none; stroke: #758296; stroke-width: 1.4; stroke-linecap: round"/>
+   </g>
+   <g id="patch_6">
+    <path d="M 354.365248 273.6 
+L 410.4 273.6 
+L 410.4 180 
+L 480.834752 180 
+" clip-path="url(#p6ac1768d9d)" style="fill: none; stroke: #758296; stroke-width: 1.4; stroke-linecap: round"/>
+    <path d="M 359.165248 276 
+L 354.365248 273.6 
+L 359.165248 271.2 
+" clip-path="url(#p6ac1768d9d)" style="fill: none; stroke: #758296; stroke-width: 1.4; stroke-linecap: round"/>
+    <path d="M 476.034752 177.6 
+L 480.834752 180 
+L 476.034752 182.4 
+" clip-path="url(#p6ac1768d9d)" style="fill: none; stroke: #758296; stroke-width: 1.4; stroke-linecap: round"/>
+   </g>
+   <g id="patch_7">
+    <path d="M 352.8 302.4 
+L 480.834752 302.4 
+" clip-path="url(#p6ac1768d9d)" style="fill: none; stroke: #758296; stroke-width: 1.4; stroke-linecap: round"/>
+    <path d="M 476.034752 300 
+L 480.834752 302.4 
+L 476.034752 304.8 
+z
+" clip-path="url(#p6ac1768d9d)" style="fill: #758296; stroke: #758296; stroke-width: 1.4; stroke-linecap: round"/>
+   </g>
+   <g id="patch_8">
+    <path d="M 568.8 396 
+L 568.8 329.165248 
+" clip-path="url(#p6ac1768d9d)" style="fill: none; stroke: #758296; stroke-width: 1.4; stroke-linecap: round"/>
+    <path d="M 566.4 333.965248 
+L 568.8 329.165248 
+L 571.2 333.965248 
+z
+" clip-path="url(#p6ac1768d9d)" style="fill: #758296; stroke: #758296; stroke-width: 1.4; stroke-linecap: round"/>
+   </g>
+   <g id="patch_9">
+    <path d="M 23.76 127.44 
+L 120.24 127.44 
+Q 126 127.44 126 133.2 
+L 126 164.88 
+Q 126 170.64 120.24 170.64 
+L 23.76 170.64 
+Q 18 170.64 18 164.88 
+L 18 133.2 
+Q 18 127.44 23.76 127.44 
+z
+" clip-path="url(#p6ac1768d9d)" style="fill: #ffffff; stroke: #ccd3df; stroke-width: 1.2; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_10">
+    <path d="M 23.76 208.8 
+L 120.24 208.8 
+Q 126 208.8 126 214.56 
+L 126 246.24 
+Q 126 252 120.24 252 
+L 23.76 252 
+Q 18 252 18 246.24 
+L 18 214.56 
+Q 18 208.8 23.76 208.8 
+z
+" clip-path="url(#p6ac1768d9d)" style="fill: #ffffff; stroke: #ccd3df; stroke-width: 1.2; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_11">
+    <path d="M 185.76 118.8 
+L 347.04 118.8 
+Q 352.8 118.8 352.8 124.56 
+L 352.8 192.24 
+Q 352.8 198 347.04 198 
+L 185.76 198 
+Q 180 198 180 192.24 
+L 180 124.56 
+Q 180 118.8 185.76 118.8 
+z
+" clip-path="url(#p6ac1768d9d)" style="fill: #f0f4fa; stroke: #8ca4c3; stroke-width: 1.2; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_12">
+    <path d="M 488.16 118.8 
+L 649.44 118.8 
+Q 655.2 118.8 655.2 124.56 
+L 655.2 192.24 
+Q 655.2 198 649.44 198 
+L 488.16 198 
+Q 482.4 198 482.4 192.24 
+L 482.4 124.56 
+Q 482.4 118.8 488.16 118.8 
+z
+" clip-path="url(#p6ac1768d9d)" style="fill: #ffffff; stroke: #ccd3df; stroke-width: 1.2; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_13">
+    <path d="M 185.76 255.6 
+L 347.04 255.6 
+Q 352.8 255.6 352.8 261.36 
+L 352.8 321.84 
+Q 352.8 327.6 347.04 327.6 
+L 185.76 327.6 
+Q 180 327.6 180 321.84 
+L 180 261.36 
+Q 180 255.6 185.76 255.6 
+z
+" clip-path="url(#p6ac1768d9d)" style="fill: #f0f4fa; stroke: #8ca4c3; stroke-width: 1.2; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_14">
+    <path d="M 488.16 255.6 
+L 649.44 255.6 
+Q 655.2 255.6 655.2 261.36 
+L 655.2 321.84 
+Q 655.2 327.6 649.44 327.6 
+L 488.16 327.6 
+Q 482.4 327.6 482.4 321.84 
+L 482.4 261.36 
+Q 482.4 255.6 488.16 255.6 
+z
+" clip-path="url(#p6ac1768d9d)" style="fill: #f5f0f5; stroke: #b3a0b2; stroke-width: 1.2; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_15">
+    <path d="M 419.76 396 
+L 649.44 396 
+Q 655.2 396 655.2 401.76 
+L 655.2 444.24 
+Q 655.2 450 649.44 450 
+L 419.76 450 
+Q 414 450 414 444.24 
+L 414 401.76 
+Q 414 396 419.76 396 
+z
+" clip-path="url(#p6ac1768d9d)" style="fill: #ffffff; stroke: #ccd3df; stroke-width: 1.2; stroke-linejoin: miter"/>
+   </g>
+   <g id="text_1">
+    <text style="font-weight: 700; font-size: 18px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #17243d" x="360" y="34.631719" transform="rotate(-0 360 34.631719)">NeuroFuse-3D</text>
+   </g>
+   <g id="text_2">
+    <text style="font-weight: 700; font-size: 12.24px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #17243d" x="175.68" y="88.337475" transform="rotate(-0 175.68 88.337475)">Application</text>
+   </g>
+   <g id="text_3">
+    <text style="font-size: 11.52px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #566579" x="72" y="107.7975" transform="rotate(-0 72 107.7975)">Users</text>
+   </g>
+   <g id="text_4">
+    <text style="font-weight: 700; font-size: 14.4px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #17243d" x="72" y="154.4085" transform="rotate(-0 72 154.4085)">Clinician</text>
+   </g>
+   <g id="text_5">
+    <text style="font-weight: 700; font-size: 14.4px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #17243d" x="72" y="235.7685" transform="rotate(-0 72 235.7685)">Patient</text>
+   </g>
+   <g id="text_6">
+    <text style="font-weight: 700; font-size: 14.4px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #17243d" x="266.4" y="153.67725" transform="rotate(-0 266.4 153.67725)">Django web app</text>
+   </g>
+   <g id="text_7">
+    <text style="font-size: 11.52px; font-family: 'DejaVu Sans'; fill: #566579" transform="translate(217.4112 167.6268)">Records · reports</text>
+    <text style="font-size: 11.52px; font-family: 'DejaVu Sans'; fill: #566579" transform="translate(200.1654 184.3308)">Speech measurements</text>
+   </g>
+   <g id="text_8">
+    <text style="font-weight: 700; font-size: 14.4px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #17243d" x="568.8" y="155.1285" transform="rotate(-0 568.8 155.1285)">Database</text>
+   </g>
+   <g id="text_9">
+    <text style="font-size: 11.52px; font-family: 'DejaVu Sans'; fill: #566579" transform="translate(525.5127 168.7428)">Patient records</text>
+    <text style="font-size: 11.52px; font-family: 'DejaVu Sans'; fill: #566579" transform="translate(523.1259 184.3758)">Jobs and results</text>
+   </g>
+   <g id="text_10">
+    <text style="font-weight: 700; font-size: 14.4px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #17243d" x="266.4" y="288.3285" transform="rotate(-0 266.4 288.3285)">MRI worker</text>
+   </g>
+   <g id="text_11">
+    <text style="font-size: 11.52px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #566579" x="266.4" y="309.1788" transform="rotate(-0 266.4 309.1788)">Preprocessing + fusion</text>
+   </g>
+   <g id="text_12">
+    <text style="font-weight: 700; font-size: 14.4px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #17243d" x="568.8" y="288.3285" transform="rotate(-0 568.8 288.3285)">Saved models</text>
+   </g>
+   <g id="text_13">
+    <text style="font-size: 11.52px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #566579" x="568.8" y="310.1931" transform="rotate(-0 568.8 310.1931)">CNNs + XGBoost</text>
+   </g>
+   <g id="text_14">
+    <text style="font-weight: 700; font-size: 14.4px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #17243d" x="534.6" y="418.3335" transform="rotate(-0 534.6 418.3335)">Model development</text>
+   </g>
+   <g id="text_15">
+    <text style="font-size: 11.52px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #566579" x="534.6" y="440.5788" transform="rotate(-0 534.6 440.5788)">Training and evaluation</text>
+   </g>
+   <g id="text_16">
+    <text style="font-size: 10.8px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #566579" x="417.6" y="136.081969" transform="rotate(-0 417.6 136.081969)">Read / write</text>
+   </g>
+   <g id="text_17">
+    <text style="font-size: 10.8px; font-family: 'DejaVu Sans'; fill: #566579" transform="translate(422.64 221.992312)">Jobs /</text>
+    <text style="font-size: 10.8px; font-family: 'DejaVu Sans'; fill: #566579" transform="translate(422.64 238.656375)">results</text>
+   </g>
+   <g id="text_18">
+    <text style="font-size: 10.8px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #566579" x="417.6" y="292.746375" transform="rotate(-0 417.6 292.746375)">Loads model</text>
+   </g>
+   <g id="text_19">
+    <text style="font-size: 10.8px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #566579" x="579.6" y="382.026375" transform="rotate(-0 579.6 382.026375)">Model files</text>
+   </g>
+  </g>
+ </g>
+ <defs>
+  <clipPath id="p6ac1768d9d">
+   <rect x="0" y="0" width="720" height="468"/>
+  </clipPath>
+ </defs>
+</svg>

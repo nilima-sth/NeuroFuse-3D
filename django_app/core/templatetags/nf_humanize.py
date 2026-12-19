@@ -11,6 +11,15 @@ from django import template
 
 register = template.Library()
 
+
+@register.filter
+def probability_percent(value):
+    """Display a stored probability or decision threshold as a percentage."""
+    try:
+        return f"{float(value) * 100:.2f}%"
+    except (TypeError, ValueError):
+        return "—"
+
 _TRANSCRIPT_SOURCE_LABELS = {
     "manual": "Entered by clinician",
     "unavailable": "Not available",
