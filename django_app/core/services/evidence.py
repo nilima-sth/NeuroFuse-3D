@@ -1,4 +1,4 @@
-"""Derived clinical evidence for patient timelines and clinician review."""
+"""Derived clinical evidence for patient timelines, reports, and review queues."""
 
 from datetime import datetime, time
 
@@ -13,6 +13,7 @@ from core.models import (
     MRICase,
     Report,
     VoiceScreening,
+    WellnessEntry,
 )
 
 
@@ -143,21 +144,11 @@ def evidence_state(evaluation_case):
     return "mixed", "Mixed evidence", flags
 
 
-def build_evidence_board(evaluation_case):
-    cognitive = list(evaluation_case.cognitive_assessments.select_related("administered_by").all())
-    functional = list(evaluation_case.functional_assessments.all())
-    mri = list(evaluation_case.mri_cases.select_related("model_run").all())
-    voice = list(evaluation_case.voice_screenings.select_related("model_run").all())
-    state_code, state_label, flags = evidence_state(evaluation_case)
+def report_model_evidence(evaluation_case):
+    """Return model outputs included in the clinician-authored report."""
     return {
-        "case": evaluation_case,
-        "cognitive": cognitive,
-        "functional": functional,
-        "mri": mri,
-        "voice": voice,
-        "flags": flags,
-        "state_code": state_code,
-        "state_label": state_label,
+        "mri": list(evaluation_case.mri_cases.select_related("model_run").all()),
+        "voice": list(evaluation_case.voice_screenings.select_related("model_run").all()),
     }
 
 
@@ -173,7 +164,7 @@ def patient_timeline(patient):
             "title": case.get_status_display(),
             "summary": case.presenting_concern or "Evaluation episode opened.",
             "source": case.primary_clinician.get_full_name() or case.primary_clinician.username,
-            "url": reverse("evaluation_review", args=[case.pk]),
+            "url": reverse("patient_detail", args=[patient.pk]),
         })
 
         for assessment in case.cognitive_assessments.select_related("administered_by").all():
@@ -189,7 +180,7 @@ def patient_timeline(patient):
                 "title": assessment.assessment_name,
                 "summary": score,
                 "source": assessment.administered_by.get_full_name() or assessment.administered_by.username,
-                "url": reverse("evaluation_review", args=[case.pk]),
+                "url": reverse("patient_detail", args=[patient.pk]),
             })
 
         for functional in case.functional_assessments.all():
@@ -200,7 +191,7 @@ def patient_timeline(patient):
                 "title": functional.domain.replace("_", " ").title(),
                 "summary": functional.get_independence_display(),
                 "source": functional.informant_source or "Clinician record",
-                "url": reverse("evaluation_review", args=[case.pk]),
+                "url": reverse("patient_detail", args=[patient.pk]),
             })
 
         for scan in case.mri_cases.all():
@@ -222,7 +213,7 @@ def patient_timeline(patient):
                 "title": screening.get_outcome_display(),
                 "summary": f"Reliability {screening.reliability_score:.2f}",
                 "source": "NeuroFuse voice model",
-                "url": reverse("evaluation_review", args=[case.pk]),
+                "url": reverse("patient_detail", args=[patient.pk]),
             })
 
         review = getattr(case, "clinical_review", None)
@@ -234,7 +225,7 @@ def patient_timeline(patient):
                 "title": review.get_status_display(),
                 "summary": review.cognitive_functional_status or "Clinician formulation recorded.",
                 "source": review.reviewer.get_full_name() or review.reviewer.username,
-                "url": reverse("evaluation_review", args=[case.pk]),
+                "url": reverse("patient_detail", args=[patient.pk]),
             })
 
     for report in patient.reports.select_related("clinician").all():
@@ -258,5 +249,17 @@ def patient_timeline(patient):
             "source": appointment.doctor.get_full_name() if appointment.doctor_id else "Clinic schedule",
             "url": reverse("doctor_schedule") if appointment.doctor_id else reverse("appointments"),
         })
+
+    if patient.user_id:
+        for entry in WellnessEntry.objects.filter(user_id=patient.user_id):
+            events.append({
+                "at": entry.entry_date,
+                "kind": "wellness",
+                "label": "Wellness check-in",
+                "title": entry.get_mood_display(),
+                "summary": f"Wellness score {entry.wellness_score}/100",
+                "source": "Patient check-in",
+                "url": reverse("patient_detail", args=[patient.pk]) + "?section=wellness",
+            })
 
     return sorted(events, key=lambda event: _as_datetime(event["at"]), reverse=True)

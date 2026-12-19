@@ -192,6 +192,26 @@ class MRIUploadAutofillTests(TestCase):
         self.assertEqual(case.model_run.status, ModelRun.Status.QUEUED)
         predict.assert_not_called()
 
+    @patch("core.views.enqueue_mri_prediction")
+    def test_reusing_scan_reference_shows_form_error_without_another_job(self, enqueue):
+        MRICase.objects.create(
+            scan_reference="ALREADY-USED",
+            scan_date=timezone.localdate(),
+            scan_file="mri_scans/existing.nii.gz",
+            user=self.doctor,
+            patient=self.patient,
+        )
+        response = self.client.post(reverse("screening_mri"), {
+            "patient": self.patient.pk,
+            "scan_reference": "ALREADY-USED",
+            "scan_file": nifti_upload(),
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("scan_reference", response.context["mri_form"].errors)
+        self.assertEqual(MRICase.objects.filter(scan_reference="ALREADY-USED").count(), 1)
+        self.assertFalse(InferenceJob.objects.exists())
+        enqueue.assert_not_called()
+
     def test_invalid_synthetic_upload_never_creates_a_job(self):
         for filename, data in [("invalid.nii", b"not a nifti"), ("invalid.nii.gz", b"not gzip")]:
             with self.subTest(filename=filename):

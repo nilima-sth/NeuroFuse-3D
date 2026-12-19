@@ -10,12 +10,11 @@
 
 {% block content %}
 {% if case.clinical_data.input_mode == "fusion_model" %}
-<p class="nf-meta">Model: <strong>Fusion Model</strong> · MRI + clinical inputs, including MMSE.</p>
 {% if case.model_run.output_payload.clinical_missing %}
 <p class="nf-meta">Some clinical inputs were not recorded. The model used its saved missing-value preprocessing for those fields.</p>
 {% endif %}
 {% endif %}
-<div class="nf-review-header"><div><p class="nf-eyebrow">MRI evidence</p>{% if case.patient %}<p class="nf-meta">Patient: <strong>{{ case.patient.full_name }}</strong>{% if case.evaluation_case %} · Evaluation #{{ case.evaluation_case.id }}{% endif %}</p>{% endif %}<p class="nf-meta">This page presents model evidence for clinician review. It is not a diagnosis.</p></div><div class="nf-review-header__actions">{% if case.evaluation_case %}<a class="nf-btn" href="{% url 'evaluation_review' case.evaluation_case.id %}">Open evidence board</a>{% endif %}{% if case.patient %}<a class="nf-btn nf-btn--ghost" href="{% url 'patient_detail' case.patient.id %}">Open patient</a>{% endif %}</div></div>
+<div class="nf-review-header"><div><p class="nf-eyebrow">MRI evidence</p>{% if case.patient %}<p class="nf-meta">Patient: <strong>{{ case.patient.full_name }}</strong>{% if case.evaluation_case %} · Evaluation #{{ case.evaluation_case.id }}{% endif %}</p>{% endif %}<p class="nf-meta">This page presents model evidence for clinician review. It is not a diagnosis.</p></div><div class="nf-review-header__actions">{% if case.patient %}<a class="nf-btn nf-btn--ghost" href="{% url 'patient_detail' case.patient.id %}">Open patient</a>{% endif %}</div></div>
 {% if case.scan_file and case.clinical_data.input_mode != "preprocessed_3d_fixture" %}
 <p><a class="nf-btn nf-btn--ghost" href="{{ case.scan_file.url }}"><i class="fas fa-download"></i>Download source scan</a></p>
 {% endif %}
@@ -143,7 +142,6 @@
     </div>
   </form>
 </section>
-<section class="nf-card nf-provenance-panel" style="margin-top:14px;"><div class="nf-card-heading"><div><p class="nf-eyebrow">Reproducibility</p><h2>Model provenance</h2></div><span class="nf-status nf-status--info">{{ case.model_run.get_status_display }}</span></div><dl class="nf-summary"><dt>Model</dt><dd>{{ case.model_run.model_name }}</dd><dt>Model version</dt><dd>{{ case.model_run.model_version }}</dd><dt>Pipeline</dt><dd>{{ case.model_run.pipeline_version }}</dd><dt>Finished</dt><dd>{{ case.model_run.finished_at|date:"M j, Y H:i"|default:"Not finished" }}</dd></dl></section>
 {% endif %}
 {% endblock %}
 

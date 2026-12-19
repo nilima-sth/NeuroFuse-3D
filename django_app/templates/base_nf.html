@@ -11,7 +11,7 @@
        make third-party requests from pages showing health data. -->
   <link rel="stylesheet" href="{% static 'core/vendor/inter/inter.css' %}">
   <link rel="stylesheet" href="{% static 'core/vendor/fontawesome/css/all.min.css' %}">
-  <link rel="stylesheet" href="{% static 'core/css/neurofuse.css' %}?v=plum-workspace-v6-icon-alignment">
+  <link rel="stylesheet" href="{% static 'core/css/neurofuse.css' %}?v=plum-workspace-v19-speech-demo">
   <link rel="stylesheet" href="{% static 'core/css/memory_games.css' %}?v=phase3-fit">
   <script>try { localStorage.removeItem("nfTextLarge"); } catch (e) {}</script>
   {% block extra_head %}{% endblock %}
@@ -22,7 +22,6 @@
   data-reminders-page-url="{% url 'reminders' %}"
   data-reminders-due-url="{% url 'reminders_due' %}"
   data-reminder-toggle-url="{% url 'reminder_toggle' 0 %}"
-  data-help-alert-url="{% url 'care_help_alert' %}"
 >
   <a href="#nf-main" class="nf-skip">Skip to main content</a>
 
@@ -48,7 +47,13 @@
         <span class="nf-top-cta-plus" aria-hidden="true">+</span><span>Add patient</span>
       </a>
       {% endif %}
-      <span class="nf-avatar" title="{{ request.user.email }}">{{ nf_initials }}</span>
+      <a class="nf-avatar-link" href="{% url 'account_profile' %}" title="My profile" aria-label="My profile">
+        {% if request.user.profile.avatar %}
+        <img class="nf-avatar nf-avatar-photo" src="{% url 'own_profile_photo' %}" alt="">
+        {% else %}
+        <img class="nf-avatar nf-avatar-photo" src="{% static 'core/images/default-avatar.svg' %}" alt="" title="{{ request.user.email }}">
+        {% endif %}
+      </a>
       <form method="post" action="{% url 'logout' %}" class="nf-top-logout-form">
         {% csrf_token %}
       <button type="submit" class="nf-top-logout" title="Sign out">
@@ -94,7 +99,7 @@
     </main>
   </div>
 
-  <script src="{% static 'core/js/nf_controls.js' %}?v=phase1-controls-v3"></script>
+  <script src="{% static 'core/js/nf_controls.js' %}?v=phase1-controls-v4-month-nav"></script>
   {% if user.is_authenticated %}
   <div class="nf-reminder-takeover" data-reminder-takeover hidden aria-live="assertive" role="alertdialog" aria-labelledby="nf-reminder-takeover-title">
     <div class="nf-reminder-takeover__card">
@@ -109,7 +114,7 @@
     </div>
   </div>
   <script src="{% static 'core/js/reminder_notifications.js' %}"></script>
-  <script src="{% static 'core/js/nf_quality.js' %}?v=qol-v2"></script>
+  <script src="{% static 'core/js/nf_quality.js' %}?v=qol-v3"></script>
   {% include "includes/mri_notification_toast.html" %}
   {% endif %}
   {% block extra_js %}{% endblock %}

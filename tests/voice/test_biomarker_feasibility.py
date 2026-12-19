@@ -97,12 +97,14 @@ class BiomarkerTests(unittest.TestCase):
         self.assertEqual(result["low_energy_fraction"], .5)
         self.assertEqual(result["above_threshold_seconds"], 1)
         self.assertEqual(result["internal_low_energy_intervals"], 1)
+        self.assertEqual(result["longest_internal_low_energy_seconds"], .5)
         self.assertEqual(result["low_energy_intervals_per_minute"], 30)
 
     def test_turn_boundaries_never_create_pause_intervals(self):
         result = energy_measurements(np.r_[np.ones(500) * .1, np.zeros(1000), np.ones(500) * .1], 1000,
                                      [(0, 1), (1, 2)])
         self.assertEqual(result["internal_low_energy_intervals"], 0)
+        self.assertEqual(result["longest_internal_low_energy_seconds"], 0)
 
     def test_partial_frame_is_weighted_without_padding(self):
         result = energy_measurements(np.r_[np.ones(25) * .1, np.zeros(5)], 1000, [(0, .03)])

@@ -1,4 +1,5 @@
 import logging
+import mimetypes
 import uuid
 from datetime import datetime, time, timedelta
 from functools import wraps
@@ -7,6 +8,7 @@ from pathlib import Path
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import login, logout
+from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -20,16 +22,6 @@ from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_GET, require_POST
 
-from .chatbot import (
-    answer_faq,
-    ensure_welcome_message,
-    get_care_profile,
-    handle_chat_message,
-    handle_quick_action,
-    log_bot_message,
-    normalize_text,
-    summarize_memory_score,
-)
 from .diagnostics import (
     predict_voice,
 )
@@ -43,12 +35,9 @@ from .forms import (
     AppointmentForm,
     AppointmentRequestStepOneForm,
     AppointmentStatusForm,
-    CareProfileForm,
-    ClinicalReviewForm,
+    AccountProfileForm,
     CognitiveAssessmentForm,
-    DoctorVisitForm,
     EmailLoginForm,
-    HealthNoteForm,
     MRICaseForm,
     MRIReviewReportForm,
     PatientRecordForm,
@@ -62,16 +51,12 @@ from .forms import (
 from .models import (
     Appointment,
     AuditEvent,
-    CareAlert,
-    ChatMessage,
-    ClinicalReview,
+    CareProfile,
     ClinicalFeatureSnapshot,
     CognitiveAssessment,
     CognitiveGameResult,
     DoctorProfile,
-    DoctorVisit,
     EvaluationCase,
-    HealthNote,
     InferenceJob,
     MemoryTestResult,
     MRICase,
@@ -84,17 +69,15 @@ from .models import (
     WellnessEntry,
 )
 from .services.access import accessible_mri_cases, is_approved_doctor
-from .services.assistant import CLINICIAN_WELCOME, answer_clinician
 from .services.nudges import build_nudges
 from .services.model_inputs import canonical_sex, encode_sex_for_voice
 from .templatetags.nf_humanize import humanize_transcript_source
 from .services.jobs import enqueue_mri_prediction
 from .services.evaluations import active_evaluation_case
-from .services.evidence import build_evidence_board, discordance_flags, patient_timeline
+from .services.evidence import evidence_state, patient_timeline, report_model_evidence
 from .validators import validate_voice_upload
 
 logger = logging.getLogger(__name__)
-
 
 PUBLIC_NAV_ITEMS = [
     {"label": "Home", "url_name": "home"},
@@ -149,7 +132,6 @@ def user_initials(user):
         return parts[0][:2].upper()
     return (user.email or user.username or "?")[:2].upper()
 
-
 PRIVATE_SIDEBAR_ITEMS = [
     {"label": "Overview", "icon": "dashboard", "url_name": "dashboard"},
     {"label": "Reminders", "icon": "alarm", "url_name": "reminders"},
@@ -170,64 +152,6 @@ BRAND_FEATURES = [
     {"icon": "fa-chart-line", "label": "Clinical & cognitive score tracking"},
     {"icon": "fa-folder-open", "label": "Automated longitudinal patient records"},
 ]
-
-ASSISTANT_DISCLAIMER = (
-    "Safety note: this assistant supports routines, reminders, and memory tracking. "
-    "It is not an official medical diagnosis tool."
-)
-
-CLINICAL_ASSISTANT_FALLBACK = (
-    "I could not find anything about that in your patient records. Try a patient's "
-    "name, a stage such as 'early impairment', or a topic such as 'MRI findings'."
-)
-
-PUBLIC_ASSISTANT_LOCK_MESSAGE = (
-    "Please log in to save reminders, appointments, doctor notes, health history, and caregiver alerts."
-)
-
-PRIVATE_ASSISTANT_ACTIONS = [
-    {"id": "reminder_help", "label": "Set Reminder", "icon": "fa-bell"},
-    {"id": "show_reminders", "label": "See Reminders", "icon": "fa-list-check"},
-    {"id": "appointment_help", "label": "Set Appointment", "icon": "fa-calendar-check"},
-    {"id": "doctor_checkin", "label": "Doctor Help", "icon": "fa-user-doctor"},
-    {"id": "navigation_help", "label": "Navigation Help", "icon": "fa-map-location-dot"},
-    {"id": "orientation", "label": "Memory Check", "icon": "fa-brain"},
-]
-
-PUBLIC_ASSISTANT_ACTIONS = [
-    {"id": "public_alzheimer", "label": "What Is Alzheimer's?", "icon": "fa-book-medical"},
-    {"id": "public_symptoms", "label": "Early Symptoms", "icon": "fa-brain"},
-    {"id": "public_warning", "label": "Warning Signs", "icon": "fa-triangle-exclamation"},
-    {"id": "public_doctor", "label": "When To See A Doctor", "icon": "fa-stethoscope"},
-    {"id": "public_login", "label": "Unlock Care Tools", "icon": "fa-right-to-bracket"},
-]
-
-PUBLIC_ACTION_RESPONSES = {
-    "public_alzheimer": (
-        "Alzheimer's disease is a brain disorder that gradually affects memory, thinking, and daily activities. "
-        "This public assistant can explain the condition, while the logged-in care workspace can store reminders and care history."
-    ),
-    "public_symptoms": (
-        "Early symptoms often include frequent forgetfulness, repeating questions, confusion about dates or places, "
-        "difficulty following routines, and mood or behaviour changes."
-    ),
-    "public_warning": (
-        "Warning signs include getting lost in familiar places, missing medicine regularly, trouble finding words, "
-        "sudden confusion, and safety concerns during daily tasks."
-    ),
-    "public_doctor": (
-        "A doctor visit is important when forgetfulness becomes frequent, confusion increases, safety is affected, "
-        "or family members notice clear changes over days or weeks."
-    ),
-    "public_login": PUBLIC_ASSISTANT_LOCK_MESSAGE,
-    "public_mri": (
-        "MRI-based screening uses a brain scan (T1w .nii/.nii.gz) together with optional clinical details "
-        "to estimate a severity category. It's available in the logged-in care workspace under MRI Analysis."
-    ),
-}
-
-ACTION_LABELS = {item["id"]: item["label"] for item in PRIVATE_ASSISTANT_ACTIONS}
-PUBLIC_CHAT_SESSION_KEY = "memory_assistant_public_messages"
 
 APPOINTMENT_TIME_DEFAULTS = {
     Appointment.TimeWindow.MORNING: time(9, 0),
@@ -313,7 +237,6 @@ QUESTIONNAIRE_SECTIONS = [
 ]
 
 
-
 def build_layout_context(request, current_page):
     if request.user.is_authenticated:
         header_actions = [{"label": "Logout", "url_name": "logout", "variant": "primary"}]
@@ -361,7 +284,6 @@ def style_auth_form(form):
     for field in form.fields.values():
         field.widget.attrs["class"] = AUTH_FIELD_CLASS
     return form
-
 
 # --- Role helpers ---------------------------------------------------------
 #
@@ -450,7 +372,7 @@ def get_available_doctors_for_slot(date_value=None, time_window=None):
     `photo`.
     """
     doctors = []
-    for profile in DoctorProfile.objects.select_related("user").filter(accepting_patients=True):
+    for profile in DoctorProfile.objects.select_related("user", "user__profile").filter(accepting_patients=True):
         if date_value is not None and time_window is not None:
             if not profile.is_available_on(date_value, time_window):
                 continue
@@ -460,6 +382,7 @@ def get_available_doctors_for_slot(date_value=None, time_window=None):
             "specialty": profile.specialty,
             "hospital": profile.hospital,
             "photo": profile.photo,
+            "has_avatar": bool(profile.user.profile.avatar),
         })
     return doctors
 
@@ -470,6 +393,58 @@ def get_doctor_user_by_name(name):
         display_name__iexact=(name or "").strip()
     ).first()
     return profile.user if profile else None
+
+@login_required(login_url="login")
+@require_GET
+def profile_photo(request, user_id=None):
+    """Serve account portraits only to their owner or signed-in directory users."""
+    user = request.user
+    if user_id is not None and user_id != request.user.pk:
+        user = get_object_or_404(get_user_model(), pk=user_id)
+        if not DoctorProfile.objects.filter(user=user).exists():
+            raise Http404
+    avatar = user.profile.avatar
+    if not avatar:
+        raise Http404
+    if user.pk != request.user.pk and (
+        not is_approved_doctor(user)
+        or not DoctorProfile.objects.filter(user=user, accepting_patients=True).exists()
+    ):
+        raise Http404
+    root = settings.MEDIA_ROOT.resolve()
+    candidate = Path(avatar.path).resolve()
+    try:
+        candidate.relative_to(root)
+    except ValueError as exc:
+        raise Http404 from exc
+    if not candidate.is_file():
+        raise Http404
+    content_type = mimetypes.guess_type(candidate.name)[0] or "application/octet-stream"
+    response = FileResponse(candidate.open("rb"), content_type=content_type)
+    response["Content-Disposition"] = 'inline; filename="profile-image"'
+    response["Cache-Control"] = "private, no-store"
+    response["X-Content-Type-Options"] = "nosniff"
+    return response
+
+@login_required(login_url="login")
+def account_profile(request):
+    profile = request.user.profile
+    form = AccountProfileForm(
+        request.POST or None, request.FILES or None, user=request.user, instance=profile,
+    )
+    if request.method == "POST" and form.is_valid():
+        old_avatar_name = profile.avatar.name
+        updated_profile = form.save()
+        new_avatar_name = updated_profile.avatar.name
+        if old_avatar_name and old_avatar_name != new_avatar_name:
+            storage = updated_profile.avatar.storage
+            transaction.on_commit(lambda name=old_avatar_name: storage.delete(name))
+        messages.success(request, "Your profile was updated.")
+        return redirect("account_profile")
+    return render_page(request, "pages/account_profile.html", "account_profile", {
+        "profile_form": form,
+        "profile": profile,
+    })
 
 
 def get_booking_payload(data):
@@ -488,17 +463,6 @@ def format_datetime_local(value):
     return timezone.localtime(value).strftime("%Y-%m-%dT%H:%M")
 
 
-def serialize_message(message):
-    return {
-        "id": message.pk,
-        "role": message.role,
-        "category": message.category,
-        "message": message.message,
-        "time_label": timezone.localtime(message.created_at).strftime("%I:%M %p"),
-        "created_label": timezone.localtime(message.created_at).strftime("%b %d, %Y %I:%M %p"),
-    }
-
-
 def serialize_reminder(reminder):
     return {
         "id": reminder.pk,
@@ -509,83 +473,6 @@ def serialize_reminder(reminder):
         "time_label": timezone.localtime(reminder.reminder_at).strftime("%b %d, %Y %I:%M %p"),
         "notes": reminder.notes,
         "is_completed": reminder.is_completed,
-    }
-
-
-def serialize_appointment(appointment):
-    time_label = (
-        appointment.appointment_time.strftime("%I:%M %p")
-        if appointment.appointment_time
-        else appointment.get_time_window_display()
-    )
-    return {
-        "id": appointment.pk,
-        "patient_name": appointment.patient_name,
-        "email": appointment.email,
-        "doctor_name": appointment.doctor_name,
-        "appointment_date": appointment.appointment_date.isoformat(),
-        "appointment_date_label": appointment.appointment_date.strftime("%b %d, %Y"),
-        "appointment_time": appointment.appointment_time.strftime("%H:%M") if appointment.appointment_time else "",
-        "time_label": time_label,
-        "time_window": appointment.time_window,
-        "time_window_label": appointment.get_time_window_display(),
-        "status": appointment.status,
-        "status_label": appointment.get_status_display(),
-        "notes": appointment.notes,
-    }
-
-
-def serialize_doctor_visit(visit):
-    next_checkup_label = (
-        timezone.localtime(visit.next_checkup).strftime("%b %d, %Y %I:%M %p")
-        if visit.next_checkup
-        else "Not scheduled"
-    )
-    return {
-        "id": visit.pk,
-        "visit_date": visit.visit_date.isoformat(),
-        "visit_date_label": visit.visit_date.strftime("%b %d, %Y"),
-        "visited": visit.visited,
-        "doctor_name": visit.doctor_name,
-        "advice": visit.advice,
-        "next_checkup": format_datetime_local(visit.next_checkup),
-        "next_checkup_label": next_checkup_label,
-        "notes": visit.notes,
-    }
-
-
-def serialize_alert(alert):
-    return {
-        "id": alert.pk,
-        "alert_type": alert.alert_type,
-        "alert_type_label": alert.get_alert_type_display(),
-        "message": alert.message,
-        "is_active": alert.is_active,
-        "created_label": timezone.localtime(alert.created_at).strftime("%b %d, %Y %I:%M %p"),
-    }
-
-
-def serialize_health_note(note):
-    return {
-        "id": note.pk,
-        "note_type": note.note_type,
-        "note_type_label": note.get_note_type_display(),
-        "title": note.title,
-        "details": note.details,
-        "created_label": timezone.localtime(note.created_at).strftime("%b %d, %Y %I:%M %p"),
-    }
-
-
-def serialize_memory_result(result):
-    return {
-        "id": result.pk,
-        "test_type": result.test_type,
-        "test_type_label": result.get_test_type_display(),
-        "prompt": result.prompt,
-        "user_answer": result.user_answer,
-        "is_correct": result.is_correct,
-        "score": result.score,
-        "created_label": timezone.localtime(result.created_at).strftime("%b %d, %Y %I:%M %p"),
     }
 
 
@@ -600,199 +487,6 @@ def serialize_game_result(result):
         "score": result.score,
         "created_label": timezone.localtime(result.created_at).strftime("%b %d, %Y %I:%M %p"),
     }
-
-
-def serialize_profile(profile):
-    return {
-        "patient_name": profile.patient_name,
-        "caregiver_name": profile.caregiver_name,
-        "caregiver_contact": profile.caregiver_contact,
-        "family_contact_name": profile.family_contact_name,
-        "family_contact": profile.family_contact,
-        "doctor_name": profile.doctor_name,
-        "doctor_contact": profile.doctor_contact,
-        "next_checkup": format_datetime_local(profile.next_checkup),
-        "doctor_advice": profile.doctor_advice,
-        "home_address": profile.home_address,
-        "clinic_address": profile.clinic_address,
-        "hospital_address": profile.hospital_address,
-        "alert_threshold": profile.alert_threshold,
-        "repeated_forgetfulness_count": profile.repeated_forgetfulness_count,
-        "confusion_count": profile.confusion_count,
-        "repeated_question_count": profile.repeated_question_count,
-    }
-
-
-def empty_profile_state():
-    return {
-        "patient_name": "",
-        "caregiver_name": "",
-        "caregiver_contact": "",
-        "family_contact_name": "",
-        "family_contact": "",
-        "doctor_name": "",
-        "doctor_contact": "",
-        "next_checkup": "",
-        "doctor_advice": "",
-        "home_address": "",
-        "clinic_address": "",
-        "hospital_address": "",
-        "alert_threshold": 3,
-        "repeated_forgetfulness_count": 0,
-        "confusion_count": 0,
-        "repeated_question_count": 0,
-    }
-
-
-def assistant_state_response(request):
-    return JsonResponse({"ok": True, "state": build_assistant_state(request)})
-
-
-def error_response(errors, status=400):
-    return JsonResponse({"ok": False, "errors": errors}, status=status)
-
-
-def form_error_response(form):
-    return error_response(form.errors.get_json_data())
-
-
-def assistant_login_required(view_func):
-    @wraps(view_func)
-    def wrapped(request, *args, **kwargs):
-        if not request.user.is_authenticated:
-            return error_response(
-                {"auth": ["Please log in to use reminders, appointments, doctor logs, and saved care history."]},
-                status=403,
-            )
-        return view_func(request, *args, **kwargs)
-
-    return wrapped
-
-
-def create_public_message(role, category, message, when=None):
-    now = timezone.localtime(when or timezone.now())
-    return {
-        "id": f"public-{role}-{int(now.timestamp() * 1000)}",
-        "role": role,
-        "category": category,
-        "message": message,
-        "time_label": now.strftime("%I:%M %p"),
-        "created_label": now.strftime("%b %d, %Y %I:%M %p"),
-    }
-
-
-def ensure_public_messages(session):
-    messages_list = session.get(PUBLIC_CHAT_SESSION_KEY)
-    if messages_list:
-        return messages_list
-
-    welcome = create_public_message(
-        "bot",
-        "general",
-        "Hello. I can explain Alzheimer's disease, early symptoms, warning signs, and how MRI scans fit into care. "
-        "Log in to unlock text-based reminders, appointments, doctor follow-ups, and navigation help.",
-    )
-    session[PUBLIC_CHAT_SESSION_KEY] = [welcome]
-    session.modified = True
-    return session[PUBLIC_CHAT_SESSION_KEY]
-
-
-def append_public_message(session, role, category, message):
-    messages_list = ensure_public_messages(session)
-    messages_list.append(create_public_message(role, category, message))
-    session[PUBLIC_CHAT_SESSION_KEY] = messages_list[-30:]
-    session.modified = True
-
-
-def get_public_chat_response(message):
-    normalized_message = normalize_text(message)
-    faq_answer = answer_faq(normalized_message)
-    if faq_answer:
-        return faq_answer, "faq"
-    if "mri" in normalized_message or "scan" in normalized_message:
-        return PUBLIC_ACTION_RESPONSES["public_mri"], "faq"
-    if "login" in normalized_message or "sign in" in normalized_message or "reminder" in normalized_message:
-        return PUBLIC_ASSISTANT_LOCK_MESSAGE, "general"
-    if "memory test" in normalized_message or "appointment" in normalized_message or "doctor advice" in normalized_message:
-        return (
-            "I can describe those care features now, but saving reminders, appointments, and personal health history "
-            "is available only after login.",
-            "general",
-        )
-    return (
-        "I can help with Alzheimer's information, warning signs, symptoms, MRI explanation, and when to see a doctor. "
-        "For personal reminders and saved care tools, please log in.",
-        "general",
-    )
-
-
-def build_public_assistant_state(request):
-    today = timezone.localdate()
-    messages_list = ensure_public_messages(request.session)
-    return {
-        "assistant_mode": "public",
-        "can_manage_care": False,
-        "disclaimer": ASSISTANT_DISCLAIMER,
-        "quick_actions": PUBLIC_ASSISTANT_ACTIONS,
-        "profile": empty_profile_state(),
-        "messages": messages_list,
-        "reminders": [],
-        "appointments": [],
-        "doctor_visits": [],
-        "alerts": [],
-        "health_notes": [],
-        "memory_results": [],
-        "game_results": [],
-        "memory_summary": {
-            "scaled_score": None,
-            "label": "Public information mode",
-            "detail": "You can chat about Alzheimer's and MRI scans now. Log in to save memory scores, reminders, and care records.",
-        },
-        "today_label": today.strftime("%A, %B %d, %Y"),
-        "login_url": reverse("login"),
-        "dashboard_url": reverse("dashboard"),
-        "lock_message": PUBLIC_ASSISTANT_LOCK_MESSAGE,
-    }
-
-
-def build_private_assistant_state(user):
-    ensure_welcome_message(user)
-    profile = get_care_profile(user)
-    messages_qs = list(ChatMessage.objects.filter(user=user).order_by("-created_at", "-id")[:40])
-    today = timezone.localdate()
-    return {
-        "assistant_mode": "private",
-        "can_manage_care": True,
-        "disclaimer": ASSISTANT_DISCLAIMER,
-        "quick_actions": PRIVATE_ASSISTANT_ACTIONS,
-        "profile": serialize_profile(profile),
-        "messages": [serialize_message(message) for message in reversed(messages_qs)],
-        "reminders": [serialize_reminder(reminder) for reminder in Reminder.objects.filter(user=user)[:8]],
-        "appointments": [
-            serialize_appointment(appointment)
-            for appointment in visible_appointments(user).filter(
-                appointment_date__gte=today,
-                status__in=ACTIVE_APPOINTMENT_STATUSES,
-            )
-            .order_by("appointment_date", "appointment_time", "time_window")[:6]
-        ],
-        "doctor_visits": [serialize_doctor_visit(visit) for visit in DoctorVisit.objects.filter(user=user)[:5]],
-        "alerts": [serialize_alert(alert) for alert in CareAlert.objects.filter(user=user, is_active=True)[:8]],
-        "health_notes": [serialize_health_note(note) for note in HealthNote.objects.filter(user=user)[:6]],
-        "memory_results": [serialize_memory_result(result) for result in MemoryTestResult.objects.filter(user=user)[:6]],
-        "game_results": [serialize_game_result(result) for result in CognitiveGameResult.objects.filter(user=user)[:6]],
-        "memory_summary": summarize_memory_score(user),
-        "today_label": today.strftime("%A, %B %d, %Y"),
-        "login_url": reverse("login"),
-        "dashboard_url": reverse("dashboard"),
-        "lock_message": "",
-    }
-
-
-def build_assistant_state(request):
-    if request.user.is_authenticated:
-        return build_private_assistant_state(request.user)
-    return build_public_assistant_state(request)
 
 
 def login_view(request):
@@ -856,7 +550,6 @@ def signup_view(request):
         },
     )
 
-
 @login_required(login_url="login")
 @require_POST
 def logout_view(request):
@@ -864,27 +557,10 @@ def logout_view(request):
     return redirect("home")
 
 
-@login_required(login_url="login")
-@require_POST
-def care_help_alert(request):
-    profile = get_care_profile(request.user)
-    CareAlert.objects.create(
-        user=request.user,
-        alert_type=CareAlert.AlertType.EMERGENCY,
-        message="Patient used the 'I need help' button on their dashboard.",
-    )
-    return JsonResponse({
-        "ok": True,
-        "contact_name": profile.caregiver_name or profile.family_contact_name,
-        "contact_number": profile.caregiver_contact or profile.family_contact,
-    })
-
-
 def home(request):
     if request.user.is_authenticated:
         return redirect(role_home_url_name(request.user))
     return render_page(request, "pages/public_home.html", "home")
-
 
 @login_required(login_url="login")
 def dashboard(request, current_page="dashboard"):
@@ -921,13 +597,13 @@ def dashboard(request, current_page="dashboard"):
             "cognitive_assessments", "functional_assessments", "mri_cases", "voice_screenings",
         )[:30]
         for case in evaluation_cases:
-            board = build_evidence_board(case)
-            if board["flags"] or case.status in {EvaluationCase.Status.REVIEW, EvaluationCase.Status.INVESTIGATIONS}:
+            _, state_label, flags = evidence_state(case)
+            if flags or case.status in {EvaluationCase.Status.REVIEW, EvaluationCase.Status.INVESTIGATIONS}:
                 attention_items.append({
                     "patient": case.patient,
                     "case": case,
-                    "reason": board["flags"][0]["title"] if board["flags"] else case.get_status_display(),
-                    "state": board["state_label"],
+                    "reason": flags[0]["title"] if flags else case.get_status_display(),
+                    "state": state_label,
                 })
         processing_failures = InferenceJob.objects.filter(
             status=InferenceJob.Status.FAILED,
@@ -1000,7 +676,6 @@ def dashboard(request, current_page="dashboard"):
         },
     )
 
-
 @login_required(login_url="login")
 def reminders(request):
     form = ReminderForm(request.POST or None)
@@ -1027,7 +702,6 @@ def reminders(request):
         },
     )
 
-
 @login_required(login_url="login")
 @require_POST
 def reminder_toggle(request, reminder_id):
@@ -1035,7 +709,6 @@ def reminder_toggle(request, reminder_id):
     reminder.is_completed = not reminder.is_completed
     reminder.save(update_fields=["is_completed"])
     return redirect("reminders")
-
 
 @login_required(login_url="login")
 @require_GET
@@ -1055,141 +728,163 @@ def reminders_due(request):
     reminders_list = [serialize_reminder(reminder) for reminder in reminders_qs[:20]]
     return JsonResponse({"ok": True, "now": format_datetime_local(now), "reminders": reminders_list})
 
-
 @login_required(login_url="login")
 @doctor_required
 def mri_analysis(request):
     form = MRICaseForm(request.POST or None, request.FILES or None, user=request.user)
 
     if request.method == "POST" and form.is_valid():
-        case = form.save(commit=False)
-        case.user = request.user
-        case.patient = form.cleaned_data.get("patient")
-        if case.patient is None and not is_doctor(request.user):
-            case.patient = Patient.objects.filter(user=request.user).first()
-        case.clinical_data = form.clinical_data()
-        if case.patient and is_approved_doctor(request.user):
-            case.evaluation_case = active_evaluation_case(case.patient, request.user)
-            # Deliberately excludes "sex": form.clinical_data() encodes it
-            # numerically for the MRI model (1.0/2.0), which is not the
-            # canonical "male"/"female" string every other snapshot reader
-            # expects. Only persist a clinician-confirmed canonical sex below.
-            explicit_values = {
-                key: value for key, value in form.clinical_data().items()
-                if key in {"daddem", "momdem", "apoe", "age_at_visit", "education_years", "MMSE", "ANIMALS", "tma", "tmb", "srtfree", "srttotal", "VEG", "digsym", "asscmem", "mentcont", "DEP"}
-            }
-            sex_choice = form.cleaned_data.get("sex")
-            if sex_choice and sex_choice != Patient.Sex.UNKNOWN:
-                explicit_values["sex"] = sex_choice
-            if explicit_values:
-                ClinicalFeatureSnapshot.objects.update_or_create(
+        # A duplicate submission may pass form validation before another
+        # request commits the same reference. Check again before changing any
+        # patient data, then handle the remaining database race at save time.
+        reference = form.cleaned_data["scan_reference"]
+        if MRICase.objects.filter(scan_reference=reference).exists():
+            form.add_error("scan_reference", "This scan reference has already been used. Open the existing case or enter a new reference.")
+            return render_page(request, "pages/mri_analysis.html", "mri_analysis", {
+                "mri_form": form,
+                "cases": accessible_mri_cases(request.user).select_related("patient")[:20],
+            })
+        try:
+            with transaction.atomic():
+                case = form.save(commit=False)
+                case.user = request.user
+                case.patient = form.cleaned_data.get("patient")
+                if case.patient is None and not is_doctor(request.user):
+                    case.patient = Patient.objects.filter(user=request.user).first()
+                case.clinical_data = form.clinical_data()
+                if case.patient and is_approved_doctor(request.user):
+                    case.evaluation_case = active_evaluation_case(case.patient, request.user)
+                    # Deliberately excludes "sex": form.clinical_data() encodes it
+                    # numerically for the MRI model (1.0/2.0), which is not the
+                    # canonical "male"/"female" string every other snapshot reader
+                    # expects. Only persist a clinician-confirmed canonical sex below.
+                    explicit_values = {
+                        key: value for key, value in form.clinical_data().items()
+                        if key in {"daddem", "momdem", "apoe", "age_at_visit", "education_years", "MMSE", "ANIMALS", "tma", "tmb", "srtfree", "srttotal", "VEG", "digsym", "asscmem", "mentcont", "DEP"}
+                    }
+                    sex_choice = form.cleaned_data.get("sex")
+                    if sex_choice and sex_choice != Patient.Sex.UNKNOWN:
+                        explicit_values["sex"] = sex_choice
+                        if case.patient.sex != sex_choice:
+                            case.patient.sex = sex_choice
+                            case.patient.save(update_fields=["sex"])
+                    if explicit_values:
+                        ClinicalFeatureSnapshot.objects.update_or_create(
+                            patient=case.patient,
+                            source="clinician",
+                            source_dataset="",
+                            external_subject_id="",
+                            defaults={
+                                "evaluation_case": case.evaluation_case,
+                                "recorded_date": case.scan_date,
+                                "created_by": request.user,
+                                "values": explicit_values,
+                            },
+                        )
+                demo_fixture = form.cleaned_data.get("demo_fixture")
+                if demo_fixture:
+                    fixture_path = (settings.MRI_DEMO_FIXTURE_DIR / demo_fixture).resolve()
+                    fixture_root = settings.MRI_DEMO_FIXTURE_DIR.resolve()
+                    if fixture_path.parent != fixture_root or not fixture_path.is_file():
+                        form.add_error("demo_fixture", "That local demo fixture is not available.")
+                        return render_page(request, "pages/mri_analysis.html", "mri_analysis", {
+                            "mri_form": form,
+                            "cases": accessible_mri_cases(request.user).select_related("patient")[:20],
+                        })
+                    case.scan_file.name = f"mri_scans/demo/{demo_fixture}"
+                    case.clinical_data.update({
+                        "input_mode": "preprocessed_3d_fixture",
+                        "fixture_name": demo_fixture,
+                        "provenance": "Repository OASIS preprocessed 3D demo fixture; not a raw clinical upload.",
+                    })
+                elif form.cleaned_data.get("patient_demo_fixture") and case.patient:
+                    # The clinician kept the scan that was automatically matched to
+                    # this imported OASIS demo patient (never trust a client-sent
+                    # path -- re-resolve it server-side from the patient's own
+                    # snapshot, same as the read-only preview endpoint did).
+                    matched_path = None
+                    for snapshot in case.patient.clinical_feature_snapshots.order_by("-recorded_date"):
+                        matched_path = _safe_demo_fixture_path((snapshot.research_metadata or {}).get("demo_mri_fixture"))
+                        if matched_path:
+                            break
+                    if not matched_path:
+                        form.add_error(None, "The matched demo scan for this patient is no longer available. Upload a scan instead.")
+                        return render_page(request, "pages/mri_analysis.html", "mri_analysis", {
+                            "mri_form": form,
+                            "cases": accessible_mri_cases(request.user).select_related("patient")[:20],
+                        })
+                    case.scan_file.name = f"mri_scans/demo/{matched_path.name}"
+                    case.clinical_data.update({
+                        "input_mode": "preprocessed_3d_fixture",
+                        "fixture_name": matched_path.name,
+                        "fixture_path": str(matched_path),
+                        "provenance": "OASIS demo fixture automatically matched to this imported patient record.",
+                    })
+                elif form.cleaned_data["inference_pipeline"] == MRICaseForm.PIPELINE_RESEARCH_128:
+                    case.clinical_data.update({
+                        "input_mode": "research_preprocessed_128",
+                        "provenance": (
+                            "Clinician-uploaded, already-preprocessed 128³ NIfTI; frozen MRI-only "
+                            "ResNet34 R4 research inference."
+                        ),
+                    })
+                fusion_model = form.cleaned_data["inference_pipeline"] == MRICaseForm.PIPELINE_FUSION
+                if fusion_model:
+                    from ml.mri.binary_fusion import MODEL_NAME, MODEL_VERSION, PIPELINE_VERSION, MODEL_SHA256, FUSION_SHA256, TRANSFORM_SHA256, CHECKPOINT_SHA256
+
+                    case.clinical_data.update({
+                        "scan_input_mode": case.clinical_data.get("input_mode", "uploaded"),
+                        "input_mode": "fusion_model",
+                        "fusion_version": MODEL_VERSION,
+                        "original_filename": (
+                            getattr(form.cleaned_data.get("scan_file"), "name", "")
+                            or case.clinical_data.get("fixture_name", "")
+                        ),
+                        "provenance": "Fusion Model: verified/prepared 128³ MRI plus clinical inputs including MMSE.",
+                    })
+                case.status = MRICase.Status.PROCESSING
+                case.save()
+
+                research_128 = case.clinical_data.get("input_mode") == "research_preprocessed_128"
+
+                case.model_run = ModelRun.objects.create(
+                    evaluation_case=case.evaluation_case,
                     patient=case.patient,
-                    source="clinician",
-                    source_dataset="",
-                    external_subject_id="",
-                    defaults={
-                        "evaluation_case": case.evaluation_case,
-                        "recorded_date": case.scan_date,
-                        "created_by": request.user,
-                        "values": explicit_values,
+                    clinical_snapshot=(ClinicalFeatureSnapshot.objects.filter(patient=case.patient).first() if case.patient else None),
+                    source_dataset=(case.patient.source_dataset if case.patient else ""),
+                    external_subject_id=(case.patient.external_subject_id if case.patient else ""),
+                    input_filename=(demo_fixture or getattr(case.scan_file, "name", "")),
+                    modality=ModelRun.Modality.MRI,
+                    model_name=(MODEL_NAME if fusion_model else "MRI ResNet34 R4 research classifier" if research_128 else "NeuroFuse MRI classifier"),
+                    model_version=(MODEL_VERSION if fusion_model else "r4-epoch-12" if research_128 else "configured-runtime"),
+                    pipeline_version=(PIPELINE_VERSION if fusion_model else "research-128-preprocessed" if research_128 else "django-worker"),
+                    input_snapshot={
+                        "scan_reference": case.scan_reference,
+                        "scan_date": case.scan_date.isoformat(),
+                        "clinical_data": case.clinical_data,
+                        "source_dataset": case.patient.source_dataset if case.patient else "",
+                        "external_subject_id": case.patient.external_subject_id if case.patient else "",
+                        "checkpoint_sha256": (
+                            list(CHECKPOINT_SHA256) if fusion_model else settings.MRI_RESEARCH_128_CHECKPOINT_SHA256 if research_128 else ""
+                        ),
+                        "clinical_features_consumed": not research_128,
+                        **({"fusion_sha256": FUSION_SHA256,
+                            "model_manifest_sha256": MODEL_SHA256,
+                            "transform_sha256": TRANSFORM_SHA256,
+                            "mmse_included": True} if fusion_model else {}),
                     },
+                    status=ModelRun.Status.QUEUED,
+                    created_by=request.user,
                 )
-        demo_fixture = form.cleaned_data.get("demo_fixture")
-        if demo_fixture:
-            fixture_path = (settings.MRI_DEMO_FIXTURE_DIR / demo_fixture).resolve()
-            fixture_root = settings.MRI_DEMO_FIXTURE_DIR.resolve()
-            if fixture_path.parent != fixture_root or not fixture_path.is_file():
-                form.add_error("demo_fixture", "That local demo fixture is not available.")
-                return render_page(request, "pages/mri_analysis.html", "mri_analysis", {
-                    "mri_form": form,
-                    "cases": accessible_mri_cases(request.user).select_related("patient")[:20],
-                })
-            case.scan_file.name = f"mri_scans/demo/{demo_fixture}"
-            case.clinical_data.update({
-                "input_mode": "preprocessed_3d_fixture",
-                "fixture_name": demo_fixture,
-                "provenance": "Repository OASIS preprocessed 3D demo fixture; not a raw clinical upload.",
+                case.save(update_fields=["model_run"])
+        except IntegrityError:
+            if not MRICase.objects.filter(scan_reference=reference).exists():
+                raise
+            form.add_error("scan_reference", "This scan reference has already been used. Open the existing case or enter a new reference.")
+            return render_page(request, "pages/mri_analysis.html", "mri_analysis", {
+                "mri_form": form,
+                "cases": accessible_mri_cases(request.user).select_related("patient")[:20],
             })
-        elif form.cleaned_data.get("patient_demo_fixture") and case.patient:
-            # The clinician kept the scan that was automatically matched to
-            # this imported OASIS demo patient (never trust a client-sent
-            # path -- re-resolve it server-side from the patient's own
-            # snapshot, same as the read-only preview endpoint did).
-            matched_path = None
-            for snapshot in case.patient.clinical_feature_snapshots.order_by("-recorded_date"):
-                matched_path = _safe_demo_fixture_path((snapshot.research_metadata or {}).get("demo_mri_fixture"))
-                if matched_path:
-                    break
-            if not matched_path:
-                form.add_error(None, "The matched demo scan for this patient is no longer available. Upload a scan instead.")
-                return render_page(request, "pages/mri_analysis.html", "mri_analysis", {
-                    "mri_form": form,
-                    "cases": accessible_mri_cases(request.user).select_related("patient")[:20],
-                })
-            case.scan_file.name = f"mri_scans/demo/{matched_path.name}"
-            case.clinical_data.update({
-                "input_mode": "preprocessed_3d_fixture",
-                "fixture_name": matched_path.name,
-                "fixture_path": str(matched_path),
-                "provenance": "OASIS demo fixture automatically matched to this imported patient record.",
-            })
-        elif form.cleaned_data["inference_pipeline"] == MRICaseForm.PIPELINE_RESEARCH_128:
-            case.clinical_data.update({
-                "input_mode": "research_preprocessed_128",
-                "provenance": (
-                    "Clinician-uploaded, already-preprocessed 128³ NIfTI; frozen MRI-only "
-                    "ResNet34 R4 research inference."
-                ),
-            })
-        fusion_model = form.cleaned_data["inference_pipeline"] == MRICaseForm.PIPELINE_FUSION
-        if fusion_model:
-            from ml.mri.binary_fusion import MODEL_NAME, MODEL_VERSION, PIPELINE_VERSION, MODEL_SHA256, FUSION_SHA256, TRANSFORM_SHA256, CHECKPOINT_SHA256
-
-            case.clinical_data.update({
-                "scan_input_mode": case.clinical_data.get("input_mode", "uploaded"),
-                "input_mode": "fusion_model",
-                "fusion_version": MODEL_VERSION,
-                "original_filename": (
-                    getattr(form.cleaned_data.get("scan_file"), "name", "")
-                    or case.clinical_data.get("fixture_name", "")
-                ),
-                "provenance": "Fusion Model: verified/prepared 128³ MRI plus clinical inputs including MMSE.",
-            })
-        case.status = MRICase.Status.PROCESSING
-        case.save()
-
-        research_128 = case.clinical_data.get("input_mode") == "research_preprocessed_128"
-
-        case.model_run = ModelRun.objects.create(
-            evaluation_case=case.evaluation_case,
-            patient=case.patient,
-            clinical_snapshot=(ClinicalFeatureSnapshot.objects.filter(patient=case.patient).first() if case.patient else None),
-            source_dataset=(case.patient.source_dataset if case.patient else ""),
-            external_subject_id=(case.patient.external_subject_id if case.patient else ""),
-            input_filename=(demo_fixture or getattr(case.scan_file, "name", "")),
-            modality=ModelRun.Modality.MRI,
-            model_name=(MODEL_NAME if fusion_model else "MRI ResNet34 R4 research classifier" if research_128 else "NeuroFuse MRI classifier"),
-            model_version=(MODEL_VERSION if fusion_model else "r4-epoch-12" if research_128 else "configured-runtime"),
-            pipeline_version=(PIPELINE_VERSION if fusion_model else "research-128-preprocessed" if research_128 else "django-worker"),
-            input_snapshot={
-                "scan_reference": case.scan_reference,
-                "scan_date": case.scan_date.isoformat(),
-                "clinical_data": case.clinical_data,
-                "source_dataset": case.patient.source_dataset if case.patient else "",
-                "external_subject_id": case.patient.external_subject_id if case.patient else "",
-                "checkpoint_sha256": (
-                    list(CHECKPOINT_SHA256) if fusion_model else settings.MRI_RESEARCH_128_CHECKPOINT_SHA256 if research_128 else ""
-                ),
-                "clinical_features_consumed": not research_128,
-                **({"fusion_sha256": FUSION_SHA256,
-                    "model_manifest_sha256": MODEL_SHA256,
-                    "transform_sha256": TRANSFORM_SHA256,
-                    "mmse_included": True} if fusion_model else {}),
-            },
-            status=ModelRun.Status.QUEUED,
-            created_by=request.user,
-        )
-        case.save(update_fields=["model_run"])
 
         enqueue_mri_prediction(case)
         messages.info(request, "The MRI was queued for processing. Results require clinician review.")
@@ -1206,7 +901,6 @@ def mri_analysis(request):
             "cases": cases,
         },
     )
-
 
 MRI_INTERNAL_CLINICAL_KEYS = {
     "input_mode", "fixture_path", "fixture_name", "provenance", "scan_input_mode", "original_filename",
@@ -1226,7 +920,6 @@ def _signed_report_covering_mri_run(run, clinician):
     if run.finished_at:
         reports = reports.filter(signed_at__gte=run.finished_at)
     return reports.order_by("-signed_at", "-version").first()
-
 
 @login_required(login_url="login")
 @doctor_required
@@ -1294,14 +987,12 @@ def mri_case_detail(request, case_id):
         },
     )
 
-
 @login_required(login_url="login")
 @doctor_required
 @require_GET
 def mri_case_status(request, case_id):
     case = get_object_or_404(accessible_mri_cases(request.user), pk=case_id)
     return JsonResponse({"case_id": case.pk, "status": case.status})
-
 
 @login_required(login_url="login")
 @doctor_required
@@ -1313,7 +1004,6 @@ def mri_pending_cases(request):
         .values_list("pk", flat=True)
     )
     return JsonResponse({"pending_case_ids": pending})
-
 
 # The 16 raw clinical values the MRI fusion model can use, matching
 # ml.mri.preprocessing.clinical_features.CLINICAL_FIELDS exactly.
@@ -1351,7 +1041,6 @@ def _safe_demo_fixture_path(raw_path):
         return None
     return candidate
 
-
 @login_required(login_url="login")
 @doctor_required
 @require_GET
@@ -1367,7 +1056,6 @@ def mri_scan_clinical_context(request):
     response = JsonResponse(result)
     response["Cache-Control"] = "no-store"
     return response
-
 
 @login_required(login_url="login")
 @doctor_required
@@ -1431,13 +1119,11 @@ def mri_patient_clinical_context(request, patient_id):
         "demo_fixture_name": demo_fixture_name,
     })
 
-
 @login_required(login_url="login")
 @doctor_required
 def screening_mri(request):
     """Canonical clinician-only MRI route; legacy route remains compatible."""
     return mri_analysis(request)
-
 
 @login_required(login_url="login")
 @doctor_required
@@ -1456,19 +1142,6 @@ def protected_media(request, path):
     response["Content-Disposition"] = f'attachment; filename="{Path(path).name}"'
     response["Cache-Control"] = "private, no-store"
     return response
-
-
-def memory_assistant(request):
-    return render_page(
-        request,
-        "pages/memory_assistant.html",
-        "memory_assistant",
-        {
-            "assistant_is_limited": not request.user.is_authenticated,
-            "assistant_disclaimer": ASSISTANT_DISCLAIMER,
-        },
-    )
-
 
 @login_required(login_url="login")
 @require_POST
@@ -1505,7 +1178,6 @@ def save_game_result(request):
     )
 
     return JsonResponse({"ok": True, "result": serialize_game_result(result)})
-
 
 @login_required(login_url="login")
 def appointments(request):
@@ -1592,7 +1264,7 @@ def appointments(request):
                         current_step = 2
                     else:
                         sync_appointment_reminder(appointment, user=request.user)
-                        profile = get_care_profile(request.user)
+                        profile, _ = CareProfile.objects.get_or_create(user=request.user)
                         if profile.patient_name == "Patient":
                             profile.patient_name = appointment.patient_name
                             profile.save(update_fields=["patient_name", "updated_at"])
@@ -1613,7 +1285,6 @@ def appointments(request):
             "upcoming_appointments": upcoming_appointments,
         },
     )
-
 
 @login_required(login_url="login")
 def wellness(request):
@@ -1666,7 +1337,6 @@ def wellness(request):
             "entry_count": entries.count(),
         },
     )
-
 
 # The playable games. ``id`` is the URL/UI slug; ``game_type`` is the value
 # stored on CognitiveGameResult. They differ for the sequence game
@@ -1725,7 +1395,6 @@ def game_stats_for(user):
         })
     return catalogue
 
-
 @login_required(login_url="login")
 def games(request):
     catalogue = game_stats_for(request.user)
@@ -1743,7 +1412,6 @@ def games(request):
         },
     )
 
-
 @login_required(login_url="login")
 def game_play(request):
     game_type = request.GET.get("game", "matching")
@@ -1759,7 +1427,6 @@ def game_play(request):
             "game": game,
         },
     )
-
 
 @login_required(login_url="login")
 @doctor_required
@@ -1830,7 +1497,6 @@ def xgboost_screening(request):
         },
     )
 
-
 @login_required(login_url="login")
 @doctor_required
 def screening_overview(request):
@@ -1847,7 +1513,6 @@ def screening_overview(request):
         {"mri_cases": mri_cases, "voice_cases": voice_cases},
     )
 
-
 @login_required(login_url="login")
 @doctor_required
 def screening_processing(request):
@@ -1855,7 +1520,6 @@ def screening_processing(request):
         Q(mri_case__patient__doctor=request.user) | Q(mri_case__user=request.user)
     ).select_related("mri_case", "mri_case__patient")[:50]
     return render_page(request, "pages/screening_processing.html", "screening_processing", {"jobs": jobs})
-
 
 @login_required(login_url="login")
 @doctor_required
@@ -1874,15 +1538,16 @@ def screening_review_queue(request):
     )[:50]
     review_items = []
     for evaluation in evaluation_cases:
-        board = build_evidence_board(evaluation)
-        if board["flags"] or evaluation.status in {
+        _, state_label, flags = evidence_state(evaluation)
+        if flags or evaluation.status in {
             EvaluationCase.Status.REVIEW,
             EvaluationCase.Status.REVIEWED,
         }:
             review_items.append({
                 "case": evaluation,
-                "board": board,
-                "reason": board["flags"][0]["title"] if board["flags"] else "Ready for clinical review",
+                "state_label": state_label,
+                "flag_count": len(flags),
+                "reason": flags[0]["title"] if flags else "Ready for clinical review",
             })
     reports = Report.objects.filter(
         clinician=request.user,
@@ -1961,7 +1626,6 @@ def validate_voice_sample(request):
             {"ok": False, "errors": f"Validation failed. Reference: {reference}"},
             status=400,
     )
-
 
 VOICE_DRAFT_SESSION_KEY = "voice_screening_draft"
 VOICE_DRAFT_DIR = "voice_drafts"
@@ -2047,7 +1711,6 @@ def _safe_adress_path(raw_path):
         return None
     return candidate
 
-
 @login_required(login_url="login")
 @doctor_required
 @require_GET
@@ -2096,7 +1759,6 @@ def voice_patient_clinical_context(request, patient_id):
         "demo_transcript_text": demo_transcript_text,
         "demo_group": demo_group,
     })
-
 
 @login_required(login_url="login")
 @doctor_required
@@ -2310,149 +1972,12 @@ def voice_test(request):
         },
     )
 
-
 @login_required(login_url="login")
 @doctor_required
 @voice_feature_enabled
 def screening_voice(request):
     """Canonical clinician voice route; remote assignment can use legacy flow."""
     return voice_test(request)
-
-
-@require_GET
-def memory_assistant_state(request):
-    return assistant_state_response(request)
-
-
-@require_POST
-def memory_assistant_message(request):
-    message = request.POST.get("message", "").strip()
-    if not message:
-        return error_response({"message": ["Please enter a message."]})
-
-    if request.user.is_authenticated:
-        handle_chat_message(message, request.session, request.user)
-    else:
-        append_public_message(request.session, "user", "general", message)
-        response, category = get_public_chat_response(message)
-        append_public_message(request.session, "bot", category, response)
-
-    return assistant_state_response(request)
-
-
-@require_POST
-def memory_assistant_action(request):
-    action = request.POST.get("action", "").strip()
-
-    if request.user.is_authenticated:
-        if action not in ACTION_LABELS:
-            return error_response({"action": ["Unknown assistant action."]})
-        ChatMessage.objects.create(
-            user=request.user,
-            role=ChatMessage.Role.USER,
-            category=ChatMessage.Category.GENERAL,
-            message=ACTION_LABELS[action],
-        )
-        response, category = handle_quick_action(action, request.session, request.user)
-        log_bot_message(request.user, response, category)
-        return assistant_state_response(request)
-
-    action_map = {item["id"]: item["label"] for item in PUBLIC_ASSISTANT_ACTIONS}
-    if action not in action_map:
-        return error_response({"action": ["Unknown assistant action."]})
-    append_public_message(request.session, "user", "general", action_map[action])
-    append_public_message(request.session, "bot", "faq", PUBLIC_ACTION_RESPONSES[action])
-    return assistant_state_response(request)
-
-
-@require_POST
-@assistant_login_required
-def memory_assistant_profile_save(request):
-    profile = get_care_profile(request.user)
-    form = CareProfileForm(request.POST, instance=profile)
-    if not form.is_valid():
-        return form_error_response(form)
-    form.save()
-    return assistant_state_response(request)
-
-
-@require_POST
-@assistant_login_required
-def memory_assistant_reminder_create(request):
-    form = ReminderForm(request.POST)
-    if not form.is_valid():
-        return form_error_response(form)
-    reminder = form.save(commit=False)
-    reminder.user = request.user
-    reminder.save()
-    return assistant_state_response(request)
-
-
-@require_POST
-@assistant_login_required
-def memory_assistant_reminder_toggle(request, reminder_id):
-    reminder = get_object_or_404(Reminder, pk=reminder_id, user=request.user)
-    reminder.is_completed = not reminder.is_completed
-    reminder.save(update_fields=["is_completed"])
-    return assistant_state_response(request)
-
-
-@require_POST
-@assistant_login_required
-def memory_assistant_appointment_create(request):
-    form = AppointmentForm(request.POST)
-    if not form.is_valid():
-        return form_error_response(form)
-    appointment = form.save(commit=False)
-    appointment.user = request.user
-    appointment.doctor = get_doctor_user_by_name(appointment.doctor_name)
-    appointment.save()
-    sync_appointment_reminder(appointment, user=request.user)
-    profile = get_care_profile(request.user)
-    if profile.patient_name == "Patient":
-        profile.patient_name = appointment.patient_name
-        profile.save(update_fields=["patient_name", "updated_at"])
-    return assistant_state_response(request)
-
-
-@require_POST
-@assistant_login_required
-def memory_assistant_doctor_visit_create(request):
-    form = DoctorVisitForm(request.POST)
-    if not form.is_valid():
-        return form_error_response(form)
-    visit = form.save(commit=False)
-    visit.user = request.user
-    visit.save()
-    profile = get_care_profile(request.user)
-    profile.doctor_name = visit.doctor_name
-    profile.doctor_advice = visit.advice
-    if visit.next_checkup:
-        profile.next_checkup = visit.next_checkup
-    profile.save(update_fields=["doctor_name", "doctor_advice", "next_checkup", "updated_at"])
-    return assistant_state_response(request)
-
-
-@require_POST
-@assistant_login_required
-def memory_assistant_health_note_create(request):
-    form = HealthNoteForm(request.POST)
-    if not form.is_valid():
-        return form_error_response(form)
-    note = form.save(commit=False)
-    note.user = request.user
-    note.save()
-    return assistant_state_response(request)
-
-
-@require_POST
-@assistant_login_required
-def memory_assistant_alert_resolve(request, alert_id):
-    alert = get_object_or_404(CareAlert, pk=alert_id, user=request.user)
-    alert.is_active = False
-    alert.save(update_fields=["is_active"])
-    return assistant_state_response(request)
-
 
 # --- Clinical: patient records -------------------------------------------
 #
@@ -2475,7 +2000,6 @@ def visible_appointments(user):
 def doctor_patients(user):
     """The patient records this clinician may see."""
     return Patient.objects.filter(doctor=user)
-
 
 @login_required(login_url="login")
 @doctor_required
@@ -2521,7 +2045,6 @@ def patient_list(request):
         },
     )
 
-
 @login_required(login_url="login")
 @doctor_required
 def patient_create(request):
@@ -2543,7 +2066,6 @@ def patient_create(request):
         "patients",
         {"form": form, "is_edit": False},
     )
-
 
 CLINICAL_SNAPSHOT_LABELS = [
     ("age_at_visit", "Age at visit"),
@@ -2588,13 +2110,30 @@ def _clinical_snapshot_display(patient):
                 display = str(raw)
         rows.append({"label": label, "value": display})
     latest_snapshot = patient.clinical_feature_snapshots.order_by("-recorded_date").first()
+    sex_value = values.get("sex")
+    try:
+        canonical_snapshot_sex = canonical_sex(sex_value) if sex_value not in (None, "") else None
+    except ValueError:
+        canonical_snapshot_sex = None
+    display_sex = patient.sex if patient.sex != Patient.Sex.UNKNOWN else canonical_snapshot_sex or patient.sex
+    sex_display = dict(Patient.Sex.choices).get(
+        display_sex,
+        patient.get_sex_display(),
+    )
+    sex_recorded = display_sex != Patient.Sex.UNKNOWN
+    sex_conflict = (
+        patient.sex != Patient.Sex.UNKNOWN
+        and canonical_snapshot_sex not in (None, Patient.Sex.UNKNOWN, patient.sex)
+    )
     return {
         "rows": rows,
-        "available_count": len(rows),
-        "total_fields": len(CLINICAL_SNAPSHOT_LABELS),
+        "sex_display": sex_display,
+        "sex_conflict": sex_conflict,
+        "snapshot_sex_display": dict(Patient.Sex.choices).get(canonical_snapshot_sex, "Unknown / not recorded"),
+        "available_count": len(rows) + int(sex_recorded),
+        "total_fields": len(CLINICAL_SNAPSHOT_LABELS) + 1,
         "latest_snapshot": latest_snapshot,
     }
-
 
 @login_required(login_url="login")
 @doctor_required
@@ -2604,6 +2143,17 @@ def patient_detail(request, patient_id):
     evaluation_cases = patient.evaluation_cases.select_related("primary_clinician")[:10]
     mri_cases = patient.mri_cases.select_related("model_run")[:10]
     reports = patient.reports.select_related("evaluation_case", "clinician")[:10]
+    latest_case = evaluation_cases[0] if evaluation_cases else None
+    latest_case_report = (
+        latest_case.reports.filter(clinician=latest_case.primary_clinician)
+        .order_by("-version", "-updated_at")
+        .first()
+        if latest_case else None
+    )
+    wellness_entries = (
+        WellnessEntry.objects.filter(user_id=patient.user_id).order_by("-entry_date", "-created_at")[:5]
+        if patient.user_id else []
+    )
     # A patient only has screening results if their record is linked to a real
     # account - the screening views run against the signed-in user.
     screenings = VoiceScreening.objects.filter(
@@ -2620,8 +2170,14 @@ def patient_detail(request, patient_id):
     timeline = patient_timeline(patient)
     if timeline_filter != "all":
         timeline = [event for event in timeline if event["kind"] == timeline_filter]
-    latest_case = evaluation_cases[0] if evaluation_cases else None
-    full_timeline = request.resolver_match.url_name == "patient_timeline"
+    full_timeline = (
+        request.resolver_match.url_name == "patient_timeline"
+        or request.GET.get("section") == "timeline"
+    )
+    allowed_tabs = {"evaluations", "reports", "appointments", "wellness"}
+    active_tab = "timeline" if full_timeline else request.GET.get("section", "evaluations")
+    if active_tab not in allowed_tabs | {"timeline"}:
+        active_tab = "evaluations"
     clinical_snapshot = _clinical_snapshot_display(patient)
 
     return render_page(
@@ -2638,20 +2194,22 @@ def patient_detail(request, patient_id):
             "evaluation_cases": evaluation_cases,
             "mri_cases": mri_cases,
             "reports": reports,
+            "latest_case_report": latest_case_report,
+            "wellness_entries": wellness_entries,
             "timeline": timeline,
             "timeline_filter": timeline_filter,
             "full_timeline": full_timeline,
+            "active_tab": active_tab,
             "timeline_display": timeline if full_timeline else timeline[:8],
             "latest_case": latest_case,
             "timeline_filters": [
                 ("all", "All"), ("evaluation", "Evaluations"),
                 ("cognitive", "Cognitive"), ("mri", "MRI"),
-                ("voice", "Voice"), ("report", "Reports"),
+                ("voice", "Voice"), ("wellness", "Wellness"), ("report", "Reports"),
                 ("appointment", "Appointments"),
             ],
         },
     )
-
 
 @login_required(login_url="login")
 @doctor_required
@@ -2669,48 +2227,6 @@ def cognitive_assessment_create(request, patient_id):
         return redirect("patient_detail", patient_id=patient.pk)
     return render_page(request, "pages/cognitive_assessment_form.html", "patients", {
         "form": form, "patient": patient, "evaluation_case": case,
-    })
-
-
-def _clinician_case(request, case_id):
-    return get_object_or_404(
-        EvaluationCase.objects.select_related("patient", "primary_clinician").filter(
-            primary_clinician=request.user,
-            patient__doctor=request.user,
-        ),
-        pk=case_id,
-    )
-
-
-@login_required(login_url="login")
-@doctor_required
-def evaluation_review(request, case_id):
-    case = _clinician_case(request, case_id)
-    review, _ = ClinicalReview.objects.get_or_create(
-        evaluation_case=case,
-        defaults={"reviewer": request.user},
-    )
-    form = ClinicalReviewForm(request.POST or None, instance=review)
-    if request.method == "POST" and form.is_valid():
-        review = form.save(commit=False)
-        review.reviewer = request.user
-        action = request.POST.get("action", "save")
-        if action == "mark_reviewed":
-            review.status = ClinicalReview.Status.FINAL
-            review.reviewed_at = timezone.now()
-            case.status = EvaluationCase.Status.REVIEWED
-            case.save(update_fields=["status", "updated_at"])
-        else:
-            review.status = ClinicalReview.Status.DRAFT
-        review.save()
-        messages.success(request, "Clinical review saved." if action == "save" else "Evaluation marked reviewed.")
-        return redirect("evaluation_review", case_id=case.pk)
-    board = build_evidence_board(case)
-    return render_page(request, "pages/evaluation_review.html", "screening_review_queue", {
-        "case": case,
-        "board": board,
-        "review": review,
-        "review_form": form,
     })
 
 
@@ -2740,9 +2256,8 @@ def report_detail(request, report_id):
     return render_page(request, "pages/report_detail.html", "clinical_reports", {
         "report": report,
         "report_form": form,
-        "board": build_evidence_board(report.evaluation_case),
+        "model_evidence": report_model_evidence(report.evaluation_case),
     })
-
 
 @login_required(login_url="login")
 @doctor_required
@@ -2755,7 +2270,7 @@ def report_pdf(request, report_id):
     from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
     from reportlab.lib.units import mm
     from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
-    board = build_evidence_board(report.evaluation_case)
+    model_evidence = report_model_evidence(report.evaluation_case)
     stream = BytesIO()
     document = SimpleDocTemplate(stream, pagesize=A4, leftMargin=18*mm, rightMargin=18*mm, topMargin=16*mm, bottomMargin=16*mm)
     styles = getSampleStyleSheet()
@@ -2784,8 +2299,8 @@ def report_pdf(request, report_id):
         story += [Paragraph(title, heading), Paragraph((value or "Not recorded.").replace("\n", "<br/>"), body)]
 
     story += [Paragraph("Model-generated evidence", heading)]
-    if board["mri"]:
-        for item in board["mri"]:
+    if model_evidence["mri"]:
+        for item in model_evidence["mri"]:
             run = item.model_run
             story += [Paragraph(f"MRI &mdash; {item.scan_reference} ({item.scan_date.strftime('%d %b %Y')})", ParagraphStyle("NFSub", parent=body, fontName="Helvetica-Bold", spaceAfter=2))]
             rows = [("Result", item.get_assessment_level_display() or item.get_status_display())]
@@ -2803,8 +2318,8 @@ def report_pdf(request, report_id):
         story += [Paragraph("MRI: Not recorded.", body)]
 
     if settings.VOICE_SCREENING_ENABLED:
-        if board["voice"]:
-            for item in board["voice"]:
+        if model_evidence["voice"]:
+            for item in model_evidence["voice"]:
                 run = item.model_run
                 story += [Paragraph(f"Voice &mdash; {item.created_at.strftime('%d %b %Y')}", ParagraphStyle("NFSub", parent=body, fontName="Helvetica-Bold", spaceAfter=2))]
                 rows = [
@@ -2828,7 +2343,6 @@ def report_pdf(request, report_id):
     response["Content-Disposition"] = f'attachment; filename="neurofuse-report-{report.pk}-v{report.version}.pdf"'
     return response
 
-
 @login_required(login_url="login")
 @doctor_required
 @require_POST
@@ -2847,7 +2361,6 @@ def report_sign(request, report_id):
         report.save()
         messages.success(request, "Report signed and locked.")
     return redirect("report_detail", report_id=report.pk)
-
 
 @login_required(login_url="login")
 @doctor_required
@@ -2870,7 +2383,6 @@ def patient_edit(request, patient_id):
         {"form": form, "is_edit": True, "patient": patient},
     )
 
-
 @login_required(login_url="login")
 @doctor_required
 def report_create(request, patient_id):
@@ -2891,7 +2403,6 @@ def report_create(request, patient_id):
         {"form": form, "patient": patient},
     )
 
-
 # ---------------------------------------------------------------------------
 # Clinician reports, analytics and schedule
 #
@@ -2909,7 +2420,6 @@ BAND_CSS = {
     Patient.Stage.DEMENTIA: "severe",
     Patient.Stage.PENDING: "pending",
 }
-
 
 @login_required(login_url="login")
 @doctor_required
@@ -2997,7 +2507,7 @@ def clinical_reports(request):
         "pages/clinical_reports.html",
         "clinical_reports",
         {
-            "rows": rows,
+        "rows": rows,
             "reports": reports,
             "search": search,
             "active_report_status": report_status,
@@ -3006,7 +2516,6 @@ def clinical_reports(request):
             "patient_count": len(patient_ids),
         },
     )
-
 
 @login_required(login_url="login")
 @doctor_required
@@ -3055,7 +2564,6 @@ def clinical_analytics(request):
         },
     )
 
-
 @login_required(login_url="login")
 @doctor_required
 def doctor_schedule(request):
@@ -3091,46 +2599,12 @@ def doctor_schedule(request):
         },
     )
 
-
-@doctor_required
-def clinical_assistant(request):
-    if request.method == "POST":
-        question = request.POST.get("question", "").strip()
-        answer = ""
-        if question:
-            ChatMessage.objects.create(
-                user=request.user,
-                role=ChatMessage.Role.USER,
-                category=ChatMessage.Category.CLINICAL,
-                message=question,
-            )
-            answer = answer_clinician(request.user, question) or CLINICAL_ASSISTANT_FALLBACK
-            log_bot_message(request.user, answer, ChatMessage.Category.CLINICAL)
-        if request.headers.get("x-requested-with") == "XMLHttpRequest":
-            return JsonResponse({"ok": True, "question": question, "answer": answer})
-        return redirect("clinical_assistant")
-
-    return render_page(
-        request,
-        "pages/clinical_assistant.html",
-        "clinical_assistant",
-        {
-            "history": ChatMessage.objects.filter(
-                user=request.user, category=ChatMessage.Category.CLINICAL
-            ).order_by("created_at", "id"),
-            "patient_count": doctor_patients(request.user).count(),
-            "welcome": CLINICIAN_WELCOME,
-        },
-    )
-
-
 @login_required(login_url="login")
 def patient_dashboard(request):
     """Explicit patient landing page; doctors keep the clinician dashboard."""
     if is_doctor(request.user):
         return redirect("dashboard")
     return dashboard(request, current_page="patient_dashboard")
-
 
 @login_required(login_url="login")
 def patient_reports(request):
@@ -3193,7 +2667,6 @@ def _patient_released_reports(user):
                 report_ids.add(report.pk)
     return Report.objects.filter(pk__in=report_ids).select_related("patient", "clinician", "evaluation_case")
 
-
 @login_required(login_url="login")
 @require_GET
 def patient_report_detail(request, report_id):
@@ -3201,7 +2674,6 @@ def patient_report_detail(request, report_id):
     response = render_page(request, "pages/patient_report_detail.html", "patient_reports", {"report": report})
     response["Cache-Control"] = "private, no-store"
     return response
-
 
 @login_required(login_url="login")
 @doctor_required
@@ -3274,7 +2746,6 @@ def model_run_patient_release(request, run_id):
     if mri_case is not None:
         return redirect("mri_case_detail", case_id=mri_case.pk)
     return redirect("screening_review_queue")
-
 
 @login_required(login_url="login")
 @doctor_required

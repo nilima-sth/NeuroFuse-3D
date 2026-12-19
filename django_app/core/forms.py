@@ -4,17 +4,16 @@ from pathlib import Path
 from django import forms
 from django.contrib.auth.forms import AuthenticationForm, UserCreationForm
 from django.contrib.auth.models import User
+from django.db import transaction
 from django.utils import timezone
+from PIL import Image, UnidentifiedImageError
 
 from .models import (
     Appointment,
-    CareProfile,
     ClinicalFeatureSnapshot,
-    ClinicalReview,
     CognitiveAssessment,
-    DoctorVisit,
+    DoctorProfile,
     EvaluationCase,
-    HealthNote,
     MRICase,
     Patient,
     Report,
@@ -378,81 +377,6 @@ class ReminderForm(forms.ModelForm):
             raise forms.ValidationError("Choose a future reminder time.")
         return value
 
-
-class CareProfileForm(forms.ModelForm):
-    next_checkup = forms.DateTimeField(
-        required=False,
-        input_formats=["%Y-%m-%dT%H:%M"],
-        widget=DateTimeLocalInput(),
-    )
-
-    class Meta:
-        model = CareProfile
-        fields = [
-            "patient_name",
-            "caregiver_name",
-            "caregiver_contact",
-            "family_contact_name",
-            "family_contact",
-            "doctor_name",
-            "doctor_contact",
-            "next_checkup",
-            "doctor_advice",
-            "home_address",
-            "clinic_address",
-            "hospital_address",
-            "alert_threshold",
-        ]
-        widgets = {
-            "doctor_advice": forms.Textarea(attrs={"rows": 4}),
-        }
-
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        apply_shared_styles(self)
-
-
-class DoctorVisitForm(forms.ModelForm):
-    next_checkup = forms.DateTimeField(
-        required=False,
-        input_formats=["%Y-%m-%dT%H:%M"],
-        widget=DateTimeLocalInput(),
-    )
-
-    class Meta:
-        model = DoctorVisit
-        fields = [
-            "visit_date",
-            "visited",
-            "doctor_name",
-            "advice",
-            "next_checkup",
-            "notes",
-        ]
-        widgets = {
-            "visit_date": DateInput(),
-            "advice": forms.Textarea(attrs={"rows": 3}),
-            "notes": forms.Textarea(attrs={"rows": 3}),
-        }
-
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        apply_shared_styles(self)
-
-
-class HealthNoteForm(forms.ModelForm):
-    class Meta:
-        model = HealthNote
-        fields = ["note_type", "title", "details"]
-        widgets = {
-            "details": forms.Textarea(attrs={"rows": 4}),
-        }
-
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        apply_shared_styles(self)
-
-
 YES_NO_CHOICES = [("", "Unknown / prefer not to say"), (1, "Yes"), (0, "No")]
 
 # Field names must match ml.mri.preprocessing.clinical_features.CLINICAL_FIELDS
@@ -607,7 +531,6 @@ class MRICaseForm(forms.ModelForm):
                 data["sex"] = encoded_sex
         return data
 
-
 # --- Authentication -------------------------------------------------------
 
 NEUROFUSE_INPUT_STYLE = (
@@ -646,6 +569,66 @@ class EmailLoginForm(AuthenticationForm):
         **AuthenticationForm.error_messages,
         "invalid_login": "That email and password do not match an account.",
     }
+
+
+class AccountProfileForm(forms.ModelForm):
+    email = forms.EmailField(label="Email address", max_length=254)
+
+    class Meta:
+        model = UserProfile
+        fields = ["full_name", "phone", "avatar"]
+        widgets = {
+            "avatar": forms.ClearableFileInput(attrs={"accept": "image/jpeg,image/png,image/webp"}),
+        }
+
+    def __init__(self, *args, user, **kwargs):
+        self.user = user
+        super().__init__(*args, **kwargs)
+        self.fields["email"].initial = user.email
+        self.fields["full_name"].required = True
+        self.fields["avatar"].required = False
+        self.fields["avatar"].help_text = "JPG, PNG or WebP; up to 5 MB."
+        apply_shared_styles(self)
+
+    def clean_email(self):
+        email = self.cleaned_data["email"].strip()
+        if User.objects.filter(email__iexact=email).exclude(pk=self.user.pk).exists():
+            raise forms.ValidationError("That email address is already used by another account.")
+        return email
+
+    def clean_avatar(self):
+        image = self.cleaned_data.get("avatar")
+        upload = self.files.get(self.add_prefix("avatar"))
+        if not upload:
+            return image
+        if upload.size > 5 * 1024 * 1024:
+            raise forms.ValidationError("Choose an image smaller than 5 MB.")
+        try:
+            upload.seek(0)
+            with Image.open(upload) as opened:
+                if opened.format not in {"JPEG", "PNG", "WEBP"}:
+                    raise forms.ValidationError("Use a JPG, PNG, or WebP image.")
+                if opened.width > 4096 or opened.height > 4096:
+                    raise forms.ValidationError("Image dimensions must be 4096 × 4096 pixels or smaller.")
+                opened.verify()
+        except (UnidentifiedImageError, Image.DecompressionBombError, OSError, ValueError) as exc:
+            raise forms.ValidationError("The selected file is not a valid image.") from exc
+        finally:
+            upload.seek(0)
+        return image
+
+    def save(self, commit=True):
+        profile = super().save(commit=False)
+        if commit:
+            with transaction.atomic():
+                profile.save()
+                self.user.email = self.cleaned_data["email"]
+                names = self.cleaned_data["full_name"].strip().split(maxsplit=1)
+                self.user.first_name = names[0] if names else ""
+                self.user.last_name = names[1] if len(names) > 1 else ""
+                self.user.save(update_fields=["email", "first_name", "last_name"])
+                DoctorProfile.objects.filter(user=self.user).update(phone=profile.phone)
+        return profile
 
 
 class PatientSignupForm(UserCreationForm):
@@ -850,27 +833,6 @@ class CognitiveAssessmentForm(forms.ModelForm):
             "assessment_date": DateInput(),
             "interpretation": forms.Textarea(attrs={"rows": 3}),
             "notes": forms.Textarea(attrs={"rows": 3}),
-        }
-
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        apply_shared_styles(self)
-
-
-class ClinicalReviewForm(forms.ModelForm):
-    class Meta:
-        model = ClinicalReview
-        fields = [
-            "evidence_summary", "cognitive_functional_status",
-            "cognitive_behavioral_syndrome", "provisional_etiology",
-            "differential_considerations", "uncertainty", "recommendations",
-            "follow_up_interval",
-        ]
-        widgets = {
-            "evidence_summary": forms.Textarea(attrs={"rows": 4}),
-            "differential_considerations": forms.Textarea(attrs={"rows": 3}),
-            "uncertainty": forms.Textarea(attrs={"rows": 3}),
-            "recommendations": forms.Textarea(attrs={"rows": 4}),
         }
 
     def __init__(self, *args, **kwargs):

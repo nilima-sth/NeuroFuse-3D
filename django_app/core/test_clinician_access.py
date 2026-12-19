@@ -25,7 +25,6 @@ class PatientClinicianRouteDenialTests(TestCase):
         ("patient_timeline", (999_999,)),
         ("cognitive_assessment_create", (999_999,)),
         ("report_create", (999_999,)),
-        ("evaluation_review", (999_999,)),
         ("clinical_reports", ()),
         ("report_detail", (999_999,)),
         ("report_pdf", (999_999,)),

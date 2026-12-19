@@ -92,7 +92,7 @@
         <label class="nf-doctor">
           <input type="radio" name="doctor_name" value="{{ doctor.name }}">
           <span class="nf-doctor-card">
-            <img src="{% static doctor.photo %}" alt="" class="nf-doctor-photo">
+              {% if doctor.has_avatar %}<img src="{% url 'profile_photo' doctor.id %}" alt="" class="nf-doctor-photo">{% else %}<img src="{% static doctor.photo %}" alt="" class="nf-doctor-photo">{% endif %}
             <span style="min-width:0;">
               <span class="nf-list-title">{{ doctor.name }}</span>
               <span class="nf-list-sub">{{ doctor.specialty }}</span>

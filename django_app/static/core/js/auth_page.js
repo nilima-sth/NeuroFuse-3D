@@ -10,7 +10,7 @@
   var HINTS = {
     doctor: {
       icon: 'fas fa-stethoscope',
-      text: 'Full clinical dashboard — patient records, MRI analysis, screening results.',
+      text: 'One workspace for patient records, assessments, and follow-up.',
       bg: '#f3eef1', color: '#714B67', border: '#d4c0ce'
     },
     patient: {

@@ -9,6 +9,9 @@ urlpatterns = [
     path("login/", views.login_view, name="login"),
     path("signup/", views.signup_view, name="signup"),
     path("logout/", views.logout_view, name="logout"),
+    path("profile/", views.account_profile, name="account_profile"),
+    path("profile/photo/", views.profile_photo, name="own_profile_photo"),
+    path("profile/photo/<int:user_id>/", views.profile_photo, name="profile_photo"),
     path(
         "password-reset/",
         auth_views.PasswordResetView.as_view(
@@ -58,7 +61,6 @@ urlpatterns = [
     path("patients/<int:patient_id>/voice-biomarkers/", voice_biomarker_assessments, name="voice_biomarker_assessments"),
     path("patients/<int:patient_id>/cognitive/new/", views.cognitive_assessment_create, name="cognitive_assessment_create"),
     path("patients/<int:patient_id>/reports/new/", views.report_create, name="report_create"),
-    path("evaluations/<int:case_id>/review/", views.evaluation_review, name="evaluation_review"),
     path("reports/", views.clinical_reports, name="clinical_reports"),
     path("reports/<int:report_id>/", views.report_detail, name="report_detail"),
     path("reports/<int:report_id>/pdf/", views.report_pdf, name="report_pdf"),
@@ -73,7 +75,6 @@ urlpatterns = [
     path("reminders/", views.reminders, name="reminders"),
     path("reminders/<int:reminder_id>/toggle/", views.reminder_toggle, name="reminder_toggle"),
     path("reminders/due/", views.reminders_due, name="reminders_due"),
-    path("help-alert/", views.care_help_alert, name="care_help_alert"),
     path("appointments/", views.appointments, name="appointments"),
     path("wellness/", views.wellness, name="wellness"),
     path("games/", views.games, name="games"),

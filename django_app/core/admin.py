@@ -11,7 +11,6 @@ from .models import (
     DoctorProfile,
     DoctorVisit,
     CognitiveAssessment,
-    ClinicalReview,
     ConsentRecord,
     AuditEvent,
     EvaluationCase,
@@ -33,7 +32,7 @@ from .models import (
 
 for _model in (
     EvaluationCase, MedicalHistory, FunctionalAssessment, CognitiveAssessment,
-    ModelRun, ClinicalReview, Report, ConsentRecord, AuditEvent,
+    ModelRun, Report, ConsentRecord, AuditEvent,
 ):
     admin.site.register(_model)
 

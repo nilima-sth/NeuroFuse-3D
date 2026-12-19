@@ -192,6 +192,7 @@ def energy_measurements(
     frame = max(1, round(frame_seconds * rate))
     threshold = 10 ** (threshold_dbfs / 20)
     total_samples, low_samples, square_sum, interval_count, peak = 0, 0, 0.0, 0, 0.0
+    longest_internal_low_energy_samples = 0
     for start, end in windows:
         segment = samples[round(start * rate):round(end * rate)]
         if not segment.size:
@@ -218,6 +219,7 @@ def energy_measurements(
                         first -= 1
                     if first >= 0:
                         interval_count += 1
+                        longest_internal_low_energy_samples = max(longest_internal_low_energy_samples, run)
                 run = 0
     duration = total_samples / rate
     rms = float(np.sqrt(square_sum / total_samples)) if total_samples else 0
@@ -228,5 +230,6 @@ def energy_measurements(
         "low_energy_fraction": low_samples / total_samples if total_samples else None,
         "above_threshold_seconds": (total_samples - low_samples) / rate if total_samples else None,
         "internal_low_energy_intervals": interval_count if total_samples else None,
+        "longest_internal_low_energy_seconds": longest_internal_low_energy_samples / rate if total_samples else None,
         "low_energy_intervals_per_minute": interval_count * 60 / duration if duration else None,
     }

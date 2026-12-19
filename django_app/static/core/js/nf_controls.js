@@ -166,7 +166,10 @@
                 button.className = "nf-calendar__nav";
                 button.setAttribute("aria-label", aria);
                 button.innerHTML = `<i class="fas ${iconName}" aria-hidden="true"></i>`;
-                button.addEventListener("click", () => {
+                button.addEventListener("click", (event) => {
+                    // renderCalendar replaces this button before the document's
+                    // outside-click handler runs; keep navigation clicks inside.
+                    event.stopPropagation();
                     visibleMonth = new Date(year, month + delta, 1);
                     renderCalendar();
                 });

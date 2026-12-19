@@ -176,16 +176,18 @@ class FusionWebIntegrationTests(TestCase):
         self.assertEqual(run.output_payload["pipeline"], PIPELINE_VERSION)
         self.assertEqual(run.patient_review_status, ModelRun.PatientReviewStatus.PENDING)
         response = self.client.get(reverse("mri_case_detail", args=[case.pk]))
-        self.assertContains(response, "Fusion Model")
+        self.assertContains(response, "Class probabilities")
         self.assertContains(response, "MRI review report")
         self.assertNotContains(response, "does not consume the clinical fields")
         self.assertNotContains(response, "original_filename</td>")
 
-    def test_page_names_selected_model_and_keeps_mmse_editable(self):
+    def test_page_keeps_mmse_editable_without_model_explanation_or_demo_picker(self):
         response = self.client.get(reverse("screening_mri"))
-        self.assertContains(response, "Fusion Model")
+        self.assertContains(response, "Upload a scan")
         self.assertContains(response, 'name="MMSE"')
         self.assertNotContains(response, "Inference pipeline")
+        self.assertNotContains(response, "Demo scan (optional)")
+        self.assertNotContains(response, "Combines the MRI scan with clinical inputs")
 
     def test_invalid_mmse_never_queues_a_case(self):
         form = MRICaseForm(data={"patient": self.patient.pk, "scan_reference": "INVALID", "MMSE": "31"},

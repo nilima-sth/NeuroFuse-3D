@@ -234,12 +234,6 @@ class MemoryAndGamesRegressionTests(TestCase):
         self.user = make_doctor("memory-games@example.com")
         self.client.force_login(self.user)
 
-    def test_memory_assistant_loads_operational_workspace_styles_and_forms(self):
-        self.assertEqual(self.client.get("/memory-assistant/").status_code, 404)
-        self.assertEqual(self.client.get(reverse("reminders")).status_code, 200)
-        self.assertEqual(self.client.get(reverse("appointments")).status_code, 200)
-        self.assertEqual(self.client.get(reverse("games")).status_code, 200)
-
     def test_screening_page_uses_compact_workspace_hooks(self):
         response = self.client.get(reverse("xgboost_screening"))
         self.assertEqual(response.status_code, 200)
