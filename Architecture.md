@@ -18,7 +18,7 @@ to prepare data, train models, and evaluate the frozen model.
 | Configuration | Django profiles, research YAML, and artifact manifest | `django_app/mindful_curator/settings/`, `configs/` |
 
 The `ml/voice/` directory also contains legacy screening and research modules. It is not exclusively
-a thin runtime layer; the [speech code map](docs/voice-code-map.md) explains those boundaries.
+a thin runtime layer.
 
 ## System architecture
 

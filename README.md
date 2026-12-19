@@ -20,7 +20,7 @@ its output does not establish an Alzheimer's diagnosis.
 | Research workflow | Dataset alignment, MRI preprocessing/QC, subject-level cross-validation, and frozen-model evaluation |
 | Release workflow | Clinician review, signed report, and explicit release before patient access to AI results |
 
-Stream 2 does not currently provide a disease classifier. In future, the stream 2 will be useful as well. Earlier three-class MRI experiments and other research and features are historical; see the [application history](docs/archive/application-development-history.md).
+Stream 2 does not currently provide a disease classifier. In future, the stream 2 will be useful as well. Earlier three-class MRI experiments and other research and features are historical.
 
 ## Flowchart
 
@@ -118,8 +118,7 @@ NeuroFuse-3D/
 ├── docs/
 │   ├── README.md                         # Documentation index and recommended reading order
 │   ├── phase1_mri_preprocessing.md       # Dataset preparation and preprocessing methods
-│   ├── stream2-biomarker-feasibility.md  # Speech methods, demonstration, and limitations
-│   ├── voice-code-map.md                 # Responsibilities of the speech modules
+│   ├── stream2-biomarker.md              # Speech methods, demonstration, and limitations
 │   ├── testing.md                        # Test results, skipped checks, and verification limits
 │   ├── results/                          # Development and external evaluation reports
 │   │   └── figures/                      # Fusion confusion matrix in PNG and SVG formats

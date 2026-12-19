@@ -11,7 +11,7 @@ This guide explains what to read for the project and which documents are histori
 | 3 | [MRI preparation](phase1_mri_preprocessing.md) | How did raw MRI scans become model-ready? |
 | 4 | [Binary development evaluation](results/binary-development-evaluation.md) | How were the models developed and compared on OASIS-3? |
 | 5 | [Binary external evaluation](results/binary-external-evaluation.md) | How did the final model perform on selected ADNI data? |
-| 6 | [Speech measurements](stream2-biomarker-feasibility.md) | What does Stream 2 measure, and how can I demonstrate it? |
+| 6 | [Speech measurements](stream2-biomarker.md) | What does Stream 2 measure, and how can I demonstrate it? |
 | 7 | [Testing](testing.md) | What checks passed, what skipped, and what is still unverified? |
 
 ## Terms used in these documents
@@ -31,7 +31,6 @@ This guide explains what to read for the project and which documents are histori
 ## Guides for maintainers
 
 - [Model artifacts](../models/README.md): local bundle contents, configuration, and integrity checks.
-- [Speech code map](voice-code-map.md): current measurement, legacy screening, and research modules.
 - [Clinical data exploration](reference/exploration_report.md): aggregate structure and missingness of source tables.
 
 The exploration tables contain repeated visits. Their row counts must not be presented as the
@@ -44,7 +43,6 @@ Earlier work is consolidated into two documents:
 | Document | What it preserves |
 | --- | --- |
 | [Model experiment history](archive/model-experiment-history.md) | Legacy models, the three-class ResNet/DenseNet experiments, early/late fusion, timing experiments, and reasons those results differ from the current model |
-| [Application development history](archive/application-development-history.md) | Django ownership and account design, integration, stabilization, reports, retired features, and historical operational limits |
 
 Historical test counts and model scores belong to the stage described. Use the current guides
 above for the active binary fusion system. The summaries preserve the former filenames in source
