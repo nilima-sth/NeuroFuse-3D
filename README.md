@@ -24,18 +24,7 @@ Stream 2 does not currently provide a disease classifier. In future, the stream 
 
 ## Flowchart
 
-```mermaid
-flowchart LR
-    MRI["T1 MRI"] --> Prep["Preprocessing and QC"]
-    Prep --> CNN["3 ResNet34 checkpoints"]
-    CNN --> Average["Average MRI probability"]
-    Clinical["Clinical measurements, including MMSE"] --> Fusion["XGBoost fusion"]
-    Average --> Fusion
-    Fusion --> Review["Clinician review and signed report"]
-    Review --> Release["Explicit patient release"]
-    Audio["Speech recording"] --> Speech["Separate descriptive measurements"]
-    Speech --> Review
-```
+![MRI and clinical fusion workflow, with speech measurements reviewed separately.](docs/diagrams/project-flowchart.svg)
 
 Speech measurements are reviewed separately; they are not inputs to the current MRI fusion model.
 Read [Architecture.md](Architecture.md) for component responsibilities and data flows.
