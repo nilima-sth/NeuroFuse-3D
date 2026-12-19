@@ -22,7 +22,7 @@ its output does not establish an Alzheimer's diagnosis.
 
 Stream 2 does not currently provide a disease classifier. In future, the stream 2 will be useful as well. Earlier three-class MRI experiments and other research and features are historical; see the [application history](docs/archive/application-development-history.md).
 
-## System at a glance
+## Flowchart
 
 ```mermaid
 flowchart LR
@@ -179,4 +179,3 @@ PYTHONPATH=src:. .venv/bin/python -m pytest tests -q -rs
 PYTHONPATH=src:. .venv-django/bin/python -m unittest discover -s tests/mri -t tests/mri -p 'test_binary_*.py'
 NEUROFUSE_ENV=local .venv-django/bin/python django_app/manage.py verify_model_artifacts
 ```
-Read [docs/testing.md](docs/testing.md)
