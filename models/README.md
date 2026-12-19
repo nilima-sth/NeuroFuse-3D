@@ -1,29 +1,41 @@
-# Model artifacts
+# Local model artifacts
 
-`models/artifacts/` holds locally stored model bundles. Its contents are ignored by Git
-(only `.gitkeep` is tracked) because checkpoints are large and the bundle includes a private
-participant-exclusion list.
+The current application uses the **frozen binary Fusion Model**: three 3D ResNet34 checkpoints
+whose MRI probabilities are averaged, followed by XGBoost with clinical measurements including MMSE.
+Its version name is `fusion-binary-v1`.
 
-## Frozen binary Fusion Model
+## Expected bundle
 
-Expected location: `models/artifacts/binary_v1/`
+Install the approved bundle locally at `models/artifacts/binary_v1/`, or supply its directory using
+`MRI_BINARY_ARTIFACT_DIR` in the ignored `django_app/.env`. Artifact contents are excluded from Git.
+Only the folder placeholder and these instructions belong in the repository.
 
-Required files: `model.json`, `thresholds.json`, `preprocessor.json`, `fusion.ubj`,
-`cnn_0.pt`, `cnn_1.pt`, `cnn_2.pt`. (`clinical_only.ubj`, `model.sha256` and
-`excluded_final_subjects.json` are kept with the bundle for provenance but are not loaded by the app.)
+| File | Purpose | Used by current application inference? |
+| --- | --- | --- |
+| `model.json` | Frozen identity, class order, thresholds, and artifact hashes | Yes |
+| `preprocessor.json` | Saved clinical feature preprocessing | Yes |
+| `thresholds.json` | Validation-selected decision thresholds | Yes |
+| `fusion.ubj` | XGBoost MRI + clinical classifier | Yes |
+| `cnn_0.pt`, `cnn_1.pt`, `cnn_2.pt` | Final 3D ResNet34 weights | Yes |
+| `clinical_only.ubj` | Clinical-only evaluation control | No |
+| `model.sha256` | Recorded metadata checksum | Not read by the current application loader |
+| `excluded_final_subjects.json` | Private evaluation exclusion registry | Not read by the current application loader |
 
-There are two separate integrity checks:
+The bundle contains ten files. The application loader checks seven runtime files. Research
+freezing/evaluation records cover the additional provenance files; keep the original bundle intact.
+Each CNN checkpoint is approximately 254 MB. These are model artifacts, not Python source files.
 
-- **At load time:** `ml/mri/binary_fusion.py` checks the bundle every time it loads it. It compares
-  `model.json` with a SHA-256 pinned in the code, then compares each checkpoint and model file with the
-  hashes listed in `model.json`. If anything differs, the application refuses to load the model.
-- **On demand:** `configs/model_manifest.json` registers the same files, and
-  `python django_app/manage.py verify_model_artifacts` checks them against that manifest. This is a
-  management command you run yourself (for example after copying the bundle); it does not run when the
-  bundle is loaded.
+## Integrity checks
 
-Never edit these files. The two checks are independent, so keep both.
+Two checks have different entry points:
 
-To use a different location, set `MRI_BINARY_ARTIFACT_DIR` in `django_app/.env`.
-Training and evaluation outputs are never written here; `scripts/run_mri_binary.py` requires an
-external workspace outside the repository.
+1. **Binary bundle loading:** `ml/mri/binary_fusion.py` compares `model.json` with a hash pinned in
+   source, then verifies the files the application loads against the frozen metadata. It also
+   checks class/feature/threshold compatibility. Successful bundle loading is cached in-process;
+   these checks are not a continuous monitor of files changed afterward.
+2. **Explicit manifest command:** `verify_model_artifacts` checks registered artifact hashes,
+   sizes, and declared dependency versions. Run it after installing or copying artifacts:
+
+```bash
+NEUROFUSE_ENV=local .venv-django/bin/python django_app/manage.py verify_model_artifacts
+```
