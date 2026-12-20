@@ -384,8 +384,7 @@
             <div>
               <label class="nf-label" for="{{ signup_form.full_name.id_for_label }}">Full name</label>
               <div class="nf-field"><i class="fas fa-user"></i>{{ signup_form.full_name }}</div>
-              {% for e in signup_form.full_name.errors %}<div style="color:#b91c1c; font-size:11px; margin-top:4px;">{{
-                e }}</div>{% endfor %}
+              {% for e in signup_form.full_name.errors %}<div style="color:#b91c1c; font-size:11px; margin-top:4px;">{{ e }}</div>{% endfor %}
             </div>
 
             <div>
@@ -399,16 +398,14 @@
               <label class="nf-label" for="{{ signup_form.password1.id_for_label }}">Password</label>
               <div class="nf-field"><i class="fas fa-lock"></i>{{ signup_form.password1 }}</div>
               {% if signup_form.password1.help_text %}<div id="id_password1_helptext" style="font-size:10.5px; color:#9CA3AF; margin-top:4px;">{{ signup_form.password1.help_text|safe }}</div>{% endif %}
-              {% for e in signup_form.password1.errors %}<div style="color:#b91c1c; font-size:11px; margin-top:4px;">{{
-                e }}</div>{% endfor %}
+              {% for e in signup_form.password1.errors %}<div style="color:#b91c1c; font-size:11px; margin-top:4px;">{{ e }}</div>{% endfor %}
             </div>
 
             <div>
               <label class="nf-label" for="{{ signup_form.password2.id_for_label }}">Confirm password</label>
               <div class="nf-field"><i class="fas fa-lock"></i>{{ signup_form.password2 }}</div>
               {% if signup_form.password2.help_text %}<div id="id_password2_helptext" style="font-size:10.5px; color:#9CA3AF; margin-top:4px;">{{ signup_form.password2.help_text|safe }}</div>{% endif %}
-              {% for e in signup_form.password2.errors %}<div style="color:#b91c1c; font-size:11px; margin-top:4px;">{{
-                e }}</div>{% endfor %}
+              {% for e in signup_form.password2.errors %}<div style="color:#b91c1c; font-size:11px; margin-top:4px;">{{ e }}</div>{% endfor %}
             </div>
 
             <div

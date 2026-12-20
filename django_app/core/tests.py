@@ -394,6 +394,13 @@ class PatientSignupTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertFalse(User.objects.filter(email="ada@example.com").exists())
 
+    def test_signup_errors_show_as_text_not_raw_template_code(self):
+        payload = {**self.VALID, "full_name": "", "password1": "abc", "password2": "xyz"}
+        html = self.client.post(reverse("signup"), payload).content.decode()
+
+        self.assertNotIn("{{", html)
+        self.assertNotIn("{%", html)
+
     def test_posted_role_field_cannot_create_a_doctor(self):
         """A client-supplied role must be ignored - this is the escalation case."""
         response = self.client.post(reverse("signup"), {**self.VALID, "role": "doctor"})
