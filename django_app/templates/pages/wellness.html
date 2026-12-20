@@ -1,19 +1,19 @@
 {% extends "base_nf.html" %}
 
 {% comment %}
-  Ported from the wellness pane of NeuroFuse3D/dashboard-lite.html.
+Ported from the wellness pane of NeuroFuse3D/dashboard-lite.html.
 
-  Two deliberate departures from that design, both because it was drawn
-  against data this app does not store:
+Two deliberate departures from that design, both because it was drawn
+against data this app does not store:
 
-  * Hydration is logged in GLASSES, not litres. WellnessEntry.hydration_glasses
-    is a small integer; the design's "Hydration (L)" with a value of 1.8 has no
-    field behind it.
-  * Mood is five NAMED STATES (calm / focused / tired / anxious / energetic),
-    not a five-point sad-to-happy scale. They are qualitative, so ordering them
-    on a scale would misrepresent them - "anxious" is not one notch better than
-    "tired". Each keeps an emoji for recognisability, but the value posted is
-    the real choice.
+* Hydration is logged in GLASSES, not litres. WellnessEntry.hydration_glasses
+is a small integer; the design's "Hydration (L)" with a value of 1.8 has no
+field behind it.
+* Mood is five NAMED STATES (calm / focused / tired / anxious / energetic),
+not a five-point sad-to-happy scale. They are qualitative, so ordering them
+on a scale would misrepresent them - "anxious" is not one notch better than
+"tired". Each keeps an emoji for recognisability, but the value posted is
+the real choice.
 {% endcomment %}
 
 {% block title %}Wellness · NeuroFuse-3D{% endblock %}
@@ -72,7 +72,8 @@
           {% for e in wellness_form.entry_date.errors %}<p class="nf-err">{{ e }}</p>{% endfor %}
         </div>
         <div class="nf-field">
-          <label class="nf-label" for="{{ wellness_form.wellness_score.id_for_label }}">Overall score (0&ndash;100)</label>
+          <label class="nf-label" for="{{ wellness_form.wellness_score.id_for_label }}">Overall score
+            (0&ndash;100)</label>
           {{ wellness_form.wellness_score }}
           {% for e in wellness_form.wellness_score.errors %}<p class="nf-err">{{ e }}</p>{% endfor %}
         </div>
@@ -110,7 +111,8 @@
         </div>
       </div>
       <p class="nf-meta">Across {{ entry_count }} check-in{{ entry_count|pluralize }}. Latest mood:
-        <strong>{{ latest_entry.get_mood_display }}</strong> on {{ latest_entry.entry_date }}.</p>
+        <strong>{{ latest_entry.get_mood_display }}</strong> on {{ latest_entry.entry_date }}.
+      </p>
       {% else %}
       <p class="nf-empty">No check-ins yet. Save one and your averages appear here.</p>
       {% endif %}
@@ -119,11 +121,10 @@
     <section class="nf-card">
       <h2 class="nf-card-title">Score trend</h2>
       {% if trend %}
-      <div class="nf-trend" role="img"
-           aria-label="Wellness score for the last {{ trend|length }} check-ins.">
+      <div class="nf-trend" role="img" aria-label="Wellness score for the last {{ trend|length }} check-ins.">
         {% for point in trend %}
-        <div class="nf-trend-bar" style="height:{{ point.height }}%"
-             title="{{ point.date }} &middot; {{ point.score }}/100 &middot; {{ point.mood }}"></div>
+        <div class="nf-trend-bar" data-height="{{ point.height }}"
+          title="{{ point.date }} &middot; {{ point.score }}/100 &middot; {{ point.mood }}"></div>
         {% endfor %}
       </div>
       <p class="nf-meta">Oldest to newest, last {{ trend|length }} check-in{{ trend|length|pluralize }}.</p>
@@ -140,7 +141,15 @@
   <div class="nf-scroll-x">
     <table class="nf-table">
       <thead>
-        <tr><th>Date</th><th>Mood</th><th>Sleep</th><th>Hydration</th><th>Walk</th><th>Score</th><th>Notes</th></tr>
+        <tr>
+          <th>Date</th>
+          <th>Mood</th>
+          <th>Sleep</th>
+          <th>Hydration</th>
+          <th>Walk</th>
+          <th>Score</th>
+          <th>Notes</th>
+        </tr>
       </thead>
       <tbody>
         {% for entry in history %}
@@ -161,4 +170,14 @@
   <p class="nf-empty">Your check-in history will appear here.</p>
   {% endif %}
 </section>
+{% endblock %}
+
+{% block extra_js %}
+{% if trend %}
+<script>
+  document.querySelectorAll(".nf-trend-bar[data-height]").forEach(function (bar) {
+    bar.style.height = bar.dataset.height + "%";
+  });
+</script>
+{% endif %}
 {% endblock %}
