@@ -14,12 +14,12 @@ from ml.mri.binary_fusion import FUSION_SHA256, MODEL_NAME, MODEL_VERSION, PIPEL
 from ml.mri.fusion_preprocessing import _verified_reference, prepare_fusion_scan
 from ml.mri.shared import PREPROCESSING_FINGERPRINT, clinical_frame
 
-from .forms import MRICaseForm
-from .ml.mri_predictor import _predict_with_timeout
-from .models import InferenceJob, MRICase, ModelRun
-from .services.jobs import process_job
-from .test_factories import make_doctor, make_patient
-from .test_phase1 import nifti_upload
+from ..forms import MRICaseForm
+from ..ml.mri_predictor import _predict_with_timeout
+from ..models import InferenceJob, MRICase, ModelRun
+from ..services.jobs import process_job
+from ..test_factories import make_doctor, make_patient
+from ..test_phase1 import nifti_upload
 
 
 class FusionInputContractTests(SimpleTestCase):

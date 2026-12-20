@@ -1,6 +1,6 @@
 # Testing and verification status
 
-**Recorded local verification: 20 December 2026, after the old voice classifier was removed.** These results describe the existing local
+**Recorded local verification: 21 December 2026, after the old voice classifier was removed.** These results describe the existing local
 environments and available artifacts.
 
 ## Checks independently rerun for the documentation update
@@ -9,7 +9,7 @@ environments and available artifacts.
 | --- | --- | --- |
 | Django system check | No issues | `.venv-django`, test profile |
 | Migration consistency | No model changes detected by `makemigrations --check --dry-run` | `.venv-django`, test profile |
-| Full Django suite | **250 ran: 250 passed, 0 skipped** | `.venv-django`, temporary test database |
+| Full Django suite | **221 ran: 221 passed, 0 skipped** | `.venv-django`, temporary test database |
 | MRI and voice research suite | **97 passed, 3 skipped**; 13 subtests passed; 4 warnings | `.venv` |
 | Binary unit suite | **19 ran, 19 passed** | `.venv-django` |
 | Registered artifact verification | **7 registered artifacts verified** (the binary bundle) | Existing local installation |
@@ -17,10 +17,11 @@ environments and available artifacts.
 The binary unit run overlaps the research test scope; do not add the counts together as if all
 were distinct tests.
 
-Compared with the 19 December record, the Django suite has 14 fewer tests. Twenty tests that
-exercised the removed voice classifier (evaluation-cohort demo, voice upload and ensemble checks)
-were retired, and six were added to check that the removed routes return "not found" and that
-Speech measurements still works. The two earlier skips were the cohort-demo tests, so none remain.
+Compared with the 19 December record, the Django suite has 43 fewer tests. Tests for features that
+no longer exist (the voice classifier and the removed assistant pages) and older non-binary checks
+(retired voice-result history, memory-game nudges, old page-skin checks) were retired. The binary
+model, scan upload and Speech measurement tests now live together in `django_app/core/model_tests/`.
+The two earlier skips were the cohort-demo tests, so none remain.
 The five legacy voice entries were removed from the artifact manifest, leaving the seven binary
 entries. These runs used synthetic data and mocked inference; they did not use a browser or run a
 real scan.

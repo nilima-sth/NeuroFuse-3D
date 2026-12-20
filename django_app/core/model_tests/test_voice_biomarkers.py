@@ -12,13 +12,13 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client, SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 
-from .models import AuditEvent, VoiceBiomarkerAssessment
-from .services.voice_biomarkers import (
+from ..models import AuditEvent, VoiceBiomarkerAssessment
+from ..services.voice_biomarkers import (
     COOKIE_JAR_PROMPT_ID, MAX_BYTES, SYNTHETIC_DEMO_PROMPT_ID,
     clinician_explanation, comparison_summary,
 )
-from .test_factories import make_doctor, make_patient, make_user
-from .voice_biomarker_forms import VoiceBiomarkerForm
+from ..test_factories import make_doctor, make_patient, make_user
+from ..voice_biomarker_forms import VoiceBiomarkerForm
 
 
 def recording(seconds=6, amplitude=.1, channels=1, rate=8000, name="synthetic.wav"):

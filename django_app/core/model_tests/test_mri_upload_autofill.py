@@ -4,15 +4,18 @@ from pathlib import Path
 from unittest.mock import patch
 
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import TestCase, override_settings
+from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from .forms import MRICaseForm
-from .models import ClinicalFeatureSnapshot, InferenceJob, ModelRun, MRICase
-from .services.mri_clinical_csv import CLINICAL_FIELDS, RESEARCH_COLUMN_MAP, lookup_scan_clinical
-from .test_factories import make_doctor, make_patient, make_user
-from .test_phase1 import nifti_upload
+from ml.artifacts import REPO_ROOT
+from mindful_curator.settings.base import resolve_clinical_csv_path
+
+from ..forms import MRICaseForm
+from ..models import ClinicalFeatureSnapshot, InferenceJob, ModelRun, MRICase
+from ..services.mri_clinical_csv import CLINICAL_FIELDS, RESEARCH_COLUMN_MAP, lookup_scan_clinical
+from ..test_factories import make_doctor, make_patient, make_user
+from ..test_phase1 import nifti_upload
 
 
 class MRIUploadAutofillTests(TestCase):
@@ -207,3 +210,41 @@ class MRIUploadAutofillTests(TestCase):
         self.assertNotContains(response, 'name="scan_date"')
         self.assertNotContains(response, "Inference pipeline")
         self.assertNotContains(response, "Research ResNet34 R4")
+
+
+# Which CSV feeds clinical auto-fill. Synthetic temporary folders only: no private files, no .env.
+RESEARCH_MANIFEST = "data/processed/fusion/mri_clinical_fusion_manifest.csv"
+LOCAL_SETTINGS = REPO_ROOT / "django_app/mindful_curator/settings/local.py"
+
+
+class ClinicalCsvPathOrderTests(SimpleTestCase):
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.directory.cleanup)
+        self.root = Path(self.directory.name)
+
+    def test_default_is_the_local_research_manifest(self):
+        self.assertEqual(resolve_clinical_csv_path("", self.root), self.root / RESEARCH_MANIFEST)
+
+    def test_root_aligned_csv_is_used_when_the_file_exists(self):
+        (self.root / "aligned_clinical_features.csv").write_text("filename\n")
+        self.assertEqual(resolve_clinical_csv_path("", self.root), self.root / "aligned_clinical_features.csv")
+
+    def test_explicit_path_wins_over_every_fallback(self):
+        (self.root / "aligned_clinical_features.csv").write_text("filename\n")
+        private = self.root / "private" / "cohort.csv"
+        self.assertEqual(resolve_clinical_csv_path(str(private), self.root), private)
+
+    def test_blank_or_whitespace_value_counts_as_unset(self):
+        for blank in ("", "   ", None):
+            self.assertEqual(resolve_clinical_csv_path(blank, self.root), self.root / RESEARCH_MANIFEST)
+
+    def test_explicit_path_is_trimmed(self):
+        self.assertEqual(resolve_clinical_csv_path("  /srv/private.csv  ", self.root), Path("/srv/private.csv"))
+
+
+class LocalSettingsTests(SimpleTestCase):
+    def test_local_settings_do_not_depend_on_the_old_model_symlink(self):
+        source = LOCAL_SETTINGS.read_text(encoding="utf-8")
+        self.assertNotIn("final_models", source)
+        self.assertNotIn("cohort.csv", source)

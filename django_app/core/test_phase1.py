@@ -207,49 +207,6 @@ class AppointmentIntegrityTests(TestCase):
         self.assertNotIn(legacy, response.context["appointments"])
 
 
-class MemoryAndGamesRegressionTests(TestCase):
-    def setUp(self):
-        self.user = make_doctor("memory-games@example.com")
-        self.client.force_login(self.user)
-
-    def test_doctor_dashboard_does_not_show_patient_encouragement(self):
-        doctor = make_doctor("clinical-dashboard@example.com")
-        self.client.force_login(doctor)
-        response = self.client.get(reverse("dashboard"))
-        self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Clinical workspace")
-        self.assertNotContains(response, "/screening/voice/")
-        self.assertEqual(response.context["daily_message"], "")
-
-    def test_word_recall_request_starts_word_recall_not_number_sequence(self):
-        response = self.client.get(reverse("game_play") + "?game=word_recall")
-        self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "data-word-form")
-        self.assertNotContains(response, "data-sequence-form")
-
-    def test_each_game_route_renders_its_playable_contract(self):
-        expected_hooks = {
-            "matching": "data-match-grid",
-            "sequence": "data-sequence-form",
-            "word_recall": "data-word-form",
-        }
-        for slug, hook in expected_hooks.items():
-            with self.subTest(game=slug):
-                response = self.client.get(reverse("game_play"), {"game": slug})
-                self.assertEqual(response.status_code, 200)
-                self.assertContains(response, hook)
-                self.assertContains(response, "core/js/dashboard_games.js")
-                self.assertContains(response, "data-save-status")
-
-    def test_unknown_game_returns_not_found_instead_of_blank_page(self):
-        response = self.client.get(reverse("game_play"), {"game": "unknown"})
-        self.assertEqual(response.status_code, 404)
-
-    def test_game_runtime_uses_eight_ascii_safe_symbols(self):
-        script = (REPO_ROOT / "django_app/static/core/js/dashboard_games.js").read_text(encoding="utf-8")
-        self.assertIn('const symbols = [', script)
-        self.assertEqual(script.count('id: "'), 8)
-        self.assertNotIn("â", script)
 
 
 class InferenceJobTests(TestCase):

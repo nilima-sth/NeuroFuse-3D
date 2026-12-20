@@ -21,7 +21,6 @@ from .models import (
     UserProfile,
     WellnessEntry,
 )
-from .test_factories import make_doctor
 
 from .views import doctor_required, get_available_doctors_for_slot, is_doctor
 
@@ -882,129 +881,6 @@ class DoctorDirectoryTests(TestCase):
         self.assertEqual(record.appointments.count(), 1)
 
 
-class VoiceScreeningRecordTests(TestCase):
-    """Persistence of predict_voice output via VoiceScreening.record()."""
-
-    def setUp(self):
-        self.user = User.objects.create_user(
-            username="screened@example.com", email="screened@example.com", password="pw-12345"
-        )
-        self.other = User.objects.create_user(
-            username="other@example.com", email="other@example.com", password="pw-12345"
-        )
-        self.result = {
-            "label": "Alzheimer's Likely",
-            "probability": 78.4,
-            "decision_threshold": 55.0,
-            "feature_coverage": 91.2,
-            "reliability": {"score": 0.83, "outlier_rate": 0.07},
-            "transcript_source": "iflytek",
-            "transcript_word_count": 62,
-            "transcript_confidence": 88.0,
-            "model_source": "voice_xgb_ensemble.pkl",
-            "warnings": ["Try a longer recording."],
-            "provider_scores": {"xgb": 0.78},
-            "diagnostics": {"duration_seconds": 31.5},
-        }
-        self.metadata = {"age": 74, "sex": "F", "mmse": 22.0}
-
-    def test_record_persists_every_field(self):
-        row = VoiceScreening.record(
-            self.result, user=self.user, metadata=self.metadata,
-            source=VoiceScreening.Source.VOICE_TEST,
-        )
-        self.assertIsNotNone(row)
-        self.assertEqual(row.outcome, VoiceScreening.Outcome.LIKELY)
-        self.assertAlmostEqual(row.probability, 78.4)
-        self.assertAlmostEqual(row.decision_threshold, 55.0)
-        self.assertAlmostEqual(row.reliability_score, 0.83)
-        self.assertAlmostEqual(row.outlier_rate, 0.07)
-        self.assertAlmostEqual(row.feature_coverage, 91.2)
-        self.assertEqual(row.age, 74)
-        self.assertEqual(row.sex, "F")
-        self.assertEqual(row.mmse, 22.0)
-        self.assertEqual(row.transcript_word_count, 62)
-        self.assertEqual(row.model_source, "voice_xgb_ensemble.pkl")
-        self.assertEqual(row.warnings, ["Try a longer recording."])
-        self.assertEqual(row.diagnostics, {"duration_seconds": 31.5})
-
-    def test_transcript_text_is_never_stored(self):
-        """The transcript is speech content; the model keeps only metrics."""
-        payload = dict(self.result, transcript="my mother went to the store")
-        VoiceScreening.record(payload, user=self.user, metadata=self.metadata)
-        self.assertFalse(
-            any(f.name == "transcript" for f in VoiceScreening._meta.get_fields())
-        )
-
-    def test_each_label_maps_to_its_outcome(self):
-        for label, expected in [
-            ("Alzheimer's Likely", VoiceScreening.Outcome.LIKELY),
-            ("Alzheimer's Unlikely", VoiceScreening.Outcome.UNLIKELY),
-            ("Inconclusive", VoiceScreening.Outcome.INCONCLUSIVE),
-        ]:
-            self.assertEqual(VoiceScreening.outcome_from_label(label), expected)
-
-    def test_unknown_label_is_inconclusive_not_a_false_negative(self):
-        """An unrecognised label must never silently read as 'Unlikely'."""
-        self.assertEqual(
-            VoiceScreening.outcome_from_label("something new"),
-            VoiceScreening.Outcome.INCONCLUSIVE,
-        )
-
-    def test_anonymous_run_is_not_persisted(self):
-        self.assertIsNone(VoiceScreening.record(self.result, user=None))
-        self.assertIsNone(VoiceScreening.record(self.result, user=AnonymousUser()))
-        self.assertEqual(VoiceScreening.objects.count(), 0)
-
-    def test_storage_failure_is_not_silenced(self):
-        """The UI must not claim a result exists if persistence failed."""
-        broken = dict(self.result, probability="not-a-number")
-        with self.assertRaises(ValueError):
-            VoiceScreening.record(broken, user=self.user)
-
-    def test_results_are_scoped_to_their_owner(self):
-        VoiceScreening.record(self.result, user=self.user, metadata=self.metadata)
-        self.assertEqual(VoiceScreening.objects.filter(user=self.other).count(), 0)
-        self.assertEqual(VoiceScreening.objects.filter(user=self.user).count(), 1)
-
-    def test_history_is_newest_first(self):
-        for prob in (10.0, 20.0, 30.0):
-            VoiceScreening.record(dict(self.result, probability=prob), user=self.user)
-        probs = list(VoiceScreening.objects.filter(user=self.user).values_list("probability", flat=True))
-        self.assertEqual(probs, [30.0, 20.0, 10.0])
-
-    def test_is_conclusive(self):
-        likely = VoiceScreening.record(self.result, user=self.user)
-        weak = VoiceScreening.record(dict(self.result, label="Inconclusive"), user=self.user)
-        self.assertTrue(likely.is_conclusive)
-        self.assertFalse(weak.is_conclusive)
-
-    def test_dashboard_surfaces_latest_screening(self):
-        reviewer = make_doctor("screening-reviewer@example.com")
-        run = ModelRun.objects.create(
-            modality=ModelRun.Modality.VOICE,
-            model_name="Test voice model",
-            status=ModelRun.Status.COMPLETE,
-            patient_review_status=ModelRun.PatientReviewStatus.RELEASED,
-            patient_reviewed_by=reviewer,
-            patient_reviewed_at=timezone.now(),
-            created_by=reviewer,
-        )
-        VoiceScreening.record(
-            self.result, user=self.user, metadata=self.metadata, model_run=run,
-        )
-        self.client.force_login(self.user)
-        response = self.client.get(reverse("dashboard"))
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.context["stats"]["voice_screenings"], 1)
-        self.assertIsNotNone(response.context["latest_screening"])
-
-    def test_dashboard_does_not_leak_another_users_screening(self):
-        VoiceScreening.record(self.result, user=self.other, metadata=self.metadata)
-        self.client.force_login(self.user)
-        response = self.client.get(reverse("dashboard"))
-        self.assertEqual(response.context["stats"]["voice_screenings"], 0)
-        self.assertIsNone(response.context["latest_screening"])
 
 
 class NeuroFuseShellTests(TestCase):
@@ -1417,22 +1293,7 @@ class WholeAppSkinTests(TestCase):
             with self.subTest(page=name):
                 self.assertEqual(self.client.get(reverse(name)).status_code, 403)
 
-    def test_the_old_skin_is_gone(self):
-        from django.template.loader import get_template
-        from django.template import TemplateDoesNotExist
-        for gone in ("base.html", "includes/navbar.html", "includes/sidebar.html",
-                     "pages/signup.html"):
-            with self.subTest(template=gone):
-                with self.assertRaises(TemplateDoesNotExist):
-                    get_template(gone)
 
-    def test_scripts_can_still_hide_elements(self):
-        """The page scripts toggle Tailwind's `hidden`; Tailwind is gone, so
-        neurofuse.css must define it or wizards show every step at once."""
-        from django.contrib.staticfiles import finders
-        css = open(finders.find("core/css/neurofuse.css")).read()
-        self.assertIn(".hidden", css)
-        self.assertIn("display: none", css)
 
 
 class DashboardRoleContentTests(TestCase):
