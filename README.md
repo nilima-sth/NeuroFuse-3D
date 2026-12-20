@@ -85,7 +85,7 @@ NeuroFuse-3D/
 ├── ml/                                   # Application inference and existing speech modules
 │   ├── artifacts.py                      # Model manifest and integrity verification
 │   ├── mri/                              # Binary fusion inference and scan preparation adapters
-│   └── voice/                            # Speech measurements, research, and legacy screening modules
+│   └── voice/                            # Speech measurement calculations and feasibility analysis
 │
 ├── configs/                              # Versioned pipeline configuration
 │   ├── mri_preprocessing.yaml            # MRI preprocessing and QC parameters

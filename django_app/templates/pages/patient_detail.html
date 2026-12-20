@@ -10,8 +10,6 @@
     aria-hidden="true"></i>Add cognitive assessment</a>
 <a class="nf-btn nf-btn--ghost" href="{% url 'screening_mri' %}?patient={{ patient.id }}"><i class="fas fa-file-medical"
     aria-hidden="true"></i>MRI analysis</a>
-{% if voice_enabled %}<a class="nf-btn nf-btn--ghost" href="{% url 'screening_voice' %}?patient={{ patient.id }}"><i
-    class="fas fa-microphone" aria-hidden="true"></i>Voice assessment</a>{% endif %}
 {% endblock %}
 
 {% block content %}

@@ -1,6 +1,6 @@
 # Testing and verification status
 
-**Recorded local verification: 19 December 2026.** These results describe the existing local
+**Recorded local verification: 20 December 2026, after the old voice classifier was removed.** These results describe the existing local
 environments and available artifacts.
 
 ## Checks independently rerun for the documentation update
@@ -9,20 +9,30 @@ environments and available artifacts.
 | --- | --- | --- |
 | Django system check | No issues | `.venv-django`, test profile |
 | Migration consistency | No model changes detected by `makemigrations --check --dry-run` | `.venv-django`, test profile |
-| Full Django suite | **264 ran: 262 passed, 2 skipped** | `.venv-django`, temporary test database |
+| Full Django suite | **250 ran: 250 passed, 0 skipped** | `.venv-django`, temporary test database |
 | MRI and voice research suite | **97 passed, 3 skipped**; 13 subtests passed; 4 warnings | `.venv` |
 | Binary unit suite | **19 ran, 19 passed** | `.venv-django` |
-| Registered artifact verification | **12 registered artifacts verified** | Existing local installation |
+| Registered artifact verification | **7 registered artifacts verified** (the binary bundle) | Existing local installation |
 
 The binary unit run overlaps the research test scope; do not add the counts together as if all
-were distinct tests. Expected permission-denial or invalid-upload messages in test logs are not
-failures when the relevant assertions pass.
+were distinct tests.
+
+Compared with the 19 December record, the Django suite has 14 fewer tests. Twenty tests that
+exercised the removed voice classifier (evaluation-cohort demo, voice upload and ensemble checks)
+were retired, and six were added to check that the removed routes return "not found" and that
+Speech measurements still works. The two earlier skips were the cohort-demo tests, so none remain.
+The five legacy voice entries were removed from the artifact manifest, leaving the seven binary
+entries. These runs used synthetic data and mocked inference; they did not use a browser or run a
+real scan.
+
+Expected permission-denial or invalid-upload messages in test logs are not failures when
+the relevant assertions pass.
 
 ## Unit and integration tests
 
 | Requirement | Current status |
 | --- | --- |
-| Unit and integration tests | Existing application and research suites passed in the local environments, with the optional-data/package skips listed below. |
+| Unit and integration tests | Existing application and research suites passed in the local environments, with the package skips listed below. |
 
 The Django run includes tests of individual rules and tests that exercise pages, forms, services,
 and the test database together. The integration checks covered:

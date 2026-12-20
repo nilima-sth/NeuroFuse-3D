@@ -38,12 +38,6 @@ done
 export NEUROFUSE_ENV="${NEUROFUSE_ENV:-local}"
 export MRI_DEMO_ENABLED="${MRI_DEMO_ENABLED:-1}"
 
-VOICE_DATASET_DIR="$ROOT/voice_features_dataset"
-if [ ! -d "$VOICE_DATASET_DIR" ] && [ -d "$ROOT/../voice_features_dataset" ]; then
-  VOICE_DATASET_DIR="$(cd -- "$ROOT/../voice_features_dataset" && pwd)"
-fi
-export VOICE_DATASET_DIR
-
 cd -- "$APP" || exit 1
 
 LOG_DIR="$ROOT/.run-logs"
@@ -76,7 +70,6 @@ trap shutdown INT TERM EXIT
 
 echo "Starting NeuroFuse on http://127.0.0.1:$PORT"
 echo "Python:  $PYTHON_EXE"
-echo "Dataset: $VOICE_DATASET_DIR"
 
 "$PYTHON_EXE" manage.py run_inference_worker >>"$WORKER_LOG" 2>&1 &
 WORKER_PID=$!

@@ -18,9 +18,3 @@ def encode_sex_for_mri(value: str | None) -> float | None:
     """Encode canonical sex for the OASIS MRI fusion model (1/2)."""
     value = canonical_sex(value)
     return {Patient.Sex.MALE: 1.0, Patient.Sex.FEMALE: 2.0}.get(value)
-
-
-def encode_sex_for_voice(value: str | None) -> float | None:
-    """Encode canonical sex for the deployed voice model (0/1)."""
-    value = canonical_sex(value)
-    return {Patient.Sex.MALE: 0.0, Patient.Sex.FEMALE: 1.0}.get(value)

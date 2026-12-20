@@ -6,7 +6,6 @@
 <div class="nf-secondary-nav" aria-label="Screening sections">
   <a class="is-active" href="{% url 'screening_overview' %}">Overview</a>
   <a href="{% url 'screening_mri' %}">MRI analysis</a>
-  {% if voice_enabled %}<a href="{% url 'screening_voice' %}">Voice assessment</a>{% endif %}
   <a href="{% url 'screening_processing' %}">Processing</a>
   <a href="{% url 'screening_review_queue' %}">Review queue</a>
 </div>
@@ -15,11 +14,10 @@
 </div>
 <div class="nf-grid nf-grid--three">
   <section class="nf-card nf-action-card nf-action-card--mri"><img class="nf-card-illustration" src="{% static 'core/images/illustrations/mri.svg' %}" alt=""><p class="nf-eyebrow">Imaging</p><h2 class="nf-card-title">MRI analysis</h2><p>Process a clinician-submitted 3D NIfTI scan. Model classification is evidence for review, not a diagnosis.</p><a class="nf-btn" href="{% url 'screening_mri' %}">Start MRI analysis</a></section>
-  {% if voice_enabled %}<section class="nf-card nf-action-card nf-action-card--voice"><img class="nf-card-illustration" src="{% static 'core/images/illustrations/voice.svg' %}" alt=""><p class="nf-eyebrow">Speech</p><h2 class="nf-card-title">Voice assessment</h2><p>Record or upload a voice sample, review quality signals, and inspect the research model output.</p><a class="nf-btn" href="{% url 'screening_voice' %}">Start voice assessment</a></section>{% endif %}
   <section class="nf-card nf-action-card"><img class="nf-card-illustration" src="{% static 'core/images/illustrations/reports.svg' %}" alt=""><p class="nf-eyebrow">Work queue</p><h2 class="nf-card-title">Review results</h2><p>See completed and flagged results that still require clinician attention.</p><a class="nf-btn nf-btn--ghost" href="{% url 'screening_review_queue' %}">Open review queue</a></section>
 </div>
 <div class="nf-grid nf-grid--two nf-screening-recent">
 <section class="nf-card"><div class="nf-card-heading"><h2>Recent MRI cases</h2><a class="nf-text-link" href="{% url 'screening_mri' %}">Open workspace</a></div>{% if mri_cases %}<div class="nf-scroll-x"><table class="nf-table"><thead><tr><th>Patient</th><th>Reference</th><th>Date</th><th>Status</th></tr></thead><tbody>{% for case in mri_cases %}<tr><td>{{ case.patient.full_name|default:"Unlinked" }}</td><td><a href="{% url 'mri_case_detail' case.id %}">{{ case.scan_reference }}</a></td><td>{{ case.scan_date|date:"M j, Y" }}</td><td>{{ case.get_status_display }}</td></tr>{% endfor %}</tbody></table></div>{% else %}<p class="nf-empty">No MRI cases yet. Start with a patient and a clinician-submitted 3D scan.</p>{% endif %}</section>
-{% if voice_enabled %}<section class="nf-card"><div class="nf-card-heading"><h2>Recent voice assessments</h2><a class="nf-text-link" href="{% url 'screening_voice' %}">Open workspace</a></div>{% if voice_cases %}<div class="nf-scroll-x"><table class="nf-table"><thead><tr><th>Patient</th><th>Date</th><th>Model output</th><th>Reliability</th></tr></thead><tbody>{% for screening in voice_cases %}<tr><td>{{ screening.patient.full_name|default:"Unlinked" }}</td><td>{{ screening.created_at|date:"M j, Y" }}</td><td>{{ screening.get_outcome_display }}</td><td>{{ screening.reliability_score|floatformat:0 }}%</td></tr>{% endfor %}</tbody></table></div>{% else %}<p class="nf-empty">No voice assessments yet. Record or upload a sample for a linked patient.</p>{% endif %}</section>{% endif %}
+{% if voice_enabled %}<section class="nf-card"><div class="nf-card-heading"><h2>Saved voice assessments</h2></div>{% if voice_cases %}<div class="nf-scroll-x"><table class="nf-table"><thead><tr><th>Patient</th><th>Date</th><th>Model output</th><th>Reliability</th></tr></thead><tbody>{% for screening in voice_cases %}<tr><td>{{ screening.patient.full_name|default:"Unlinked" }}</td><td>{{ screening.created_at|date:"M j, Y" }}</td><td>{{ screening.get_outcome_display }}</td><td>{{ screening.reliability_score|floatformat:0 }}%</td></tr>{% endfor %}</tbody></table></div>{% else %}<p class="nf-empty">No saved voice assessments.</p>{% endif %}</section>{% endif %}
 </div>
 {% endblock %}

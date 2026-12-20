@@ -15,10 +15,8 @@ from django.urls import reverse
 from django.utils import timezone
 
 from ml.artifacts import REPO_ROOT, ArtifactIntegrityError, verify_artifact
-from ml.voice.config import VOICE_ENSEMBLE_PATH
-from ml.voice.ensemble import VoiceEnsemble
 
-from .forms import AppointmentForm, MRICaseForm, VoiceOnlyTestForm
+from .forms import AppointmentForm, MRICaseForm
 from .models import Appointment, InferenceJob, MRICase
 from .services.jobs import claim_next_job, enqueue_mri_prediction, process_job, recover_stale_jobs
 from .test_factories import make_doctor, make_patient, make_user
@@ -96,26 +94,6 @@ class ClinicalFormTests(TestCase):
         )
         self.assertFalse(form.is_valid())
         self.assertIn("appointment_date", form.errors)
-
-    def test_doctor_voice_form_requires_own_patient(self):
-        missing = VoiceOnlyTestForm(
-            data={"mmse": 20, "age": 68, "gender": "1"},
-            files={"voice_sample": SimpleUploadedFile("voice.wav", b"audio")},
-            user=self.doctor,
-        )
-        other = VoiceOnlyTestForm(
-            data={"patient": self.other_patient.pk, "mmse": 20, "age": 68, "gender": "1"},
-            files={"voice_sample": SimpleUploadedFile("voice.wav", b"audio")},
-            user=self.doctor,
-        )
-        own = VoiceOnlyTestForm(
-            data={"patient": self.patient.pk, "mmse": 20, "age": 68, "gender": "1"},
-            files={"voice_sample": SimpleUploadedFile("voice.wav", b"audio")},
-            user=self.doctor,
-        )
-        self.assertFalse(missing.is_valid())
-        self.assertFalse(other.is_valid())
-        self.assertTrue(own.is_valid(), own.errors)
 
     def test_doctor_mri_form_rejects_another_doctors_patient(self):
         data = {
@@ -234,36 +212,13 @@ class MemoryAndGamesRegressionTests(TestCase):
         self.user = make_doctor("memory-games@example.com")
         self.client.force_login(self.user)
 
-    def test_screening_page_uses_compact_workspace_hooks(self):
-        response = self.client.get(reverse("xgboost_screening"))
-        self.assertEqual(response.status_code, 200)
-        self.assertContains(response, 'class="nf-screening-page"')
-        self.assertContains(response, 'id="wizard-container"')
-        self.assertContains(response, 'id="input-container"')
-
-    def test_voice_upload_is_retained_when_prediction_returns_an_error(self):
-        data = {
-            "age": 68,
-            "gender": "1",
-            "mmse": 24,
-            "transcript": "word " * 25,
-        }
-        with tempfile.TemporaryDirectory() as media_dir, override_settings(MEDIA_ROOT=Path(media_dir)):
-            upload = SimpleUploadedFile("recording.wav", b"fake wav bytes", content_type="audio/wav")
-            response = self.client.post(reverse("voice_test"), {**data, "voice_sample": upload})
-            self.assertEqual(response.status_code, 200)
-            self.assertTrue(response.context["voice_draft_available"])
-            retry = self.client.post(reverse("voice_test"), data)
-            self.assertEqual(retry.status_code, 200)
-            self.assertTrue(retry.context["voice_draft_available"])
-
     def test_doctor_dashboard_does_not_show_patient_encouragement(self):
         doctor = make_doctor("clinical-dashboard@example.com")
         self.client.force_login(doctor)
         response = self.client.get(reverse("dashboard"))
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Clinical workspace")
-        self.assertContains(response, reverse("screening_voice"))
+        self.assertNotContains(response, "/screening/voice/")
         self.assertEqual(response.context["daily_message"], "")
 
     def test_word_recall_request_starts_word_recall_not_number_sequence(self):
@@ -380,15 +335,3 @@ class ArtifactIntegrityTests(SimpleTestCase):
         self.manifest.write_text(json.dumps(payload), encoding="utf-8")
         with self.assertRaises(ArtifactIntegrityError):
             verify_artifact(self.artifact)
-
-
-class VoiceArtifactSmokeTests(SimpleTestCase):
-    def test_native_voice_bundle_loads_and_predicts(self):
-        if not VOICE_ENSEMBLE_PATH.is_file():
-            self.skipTest("External voice model bundle is not installed.")
-        ensemble = VoiceEnsemble.load(VOICE_ENSEMBLE_PATH)
-        features = {name: stats["median"] for name, stats in ensemble.feature_ranges.items()}
-        result = ensemble.predict(features)
-        self.assertEqual(set(ensemble.provider_models), {"aliyun", "tencent", "xunfei"})
-        self.assertGreaterEqual(result["probability"], 0)
-        self.assertLessEqual(result["probability"], 100)

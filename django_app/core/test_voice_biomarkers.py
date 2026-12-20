@@ -103,7 +103,7 @@ class VoiceBiomarkerAccessTests(TestCase):
                 self.assertEqual(method(self.url).status_code, expected)
         self.assertFalse(VoiceBiomarkerAssessment.objects.exists())
 
-    def test_page_and_patient_link_work_while_legacy_voice_stays_disabled(self):
+    def test_page_and_patient_link_work_and_legacy_voice_route_is_gone(self):
         self.client.force_login(self.doctor)
         response = self.client.get(self.url)
         self.assertContains(response, "Speech measurements")
@@ -114,7 +114,7 @@ class VoiceBiomarkerAccessTests(TestCase):
         self.assertIn("no-store", response["Cache-Control"])
         patient = self.client.get(reverse("patient_detail", args=[self.patient.pk]))
         self.assertContains(patient, self.url)
-        self.assertEqual(self.client.get(reverse("voice_test")).status_code, 302)
+        self.assertEqual(self.client.get("/test/").status_code, 404)
 
     def test_save_contains_metrics_and_audit_but_no_raw_content_or_model_run(self):
         self.client.force_login(self.doctor)

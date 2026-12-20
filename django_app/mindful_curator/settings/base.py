@@ -87,7 +87,6 @@ SECURE_REFERRER_POLICY = "same-origin"
 # Django rejects the request body before a view can read an unbounded upload.
 DATA_UPLOAD_MAX_MEMORY_SIZE = 35 * 1024 * 1024
 FILE_UPLOAD_MAX_MEMORY_SIZE = 2 * 1024 * 1024
-VOICE_MAX_UPLOAD_BYTES = 30 * 1024 * 1024
 MRI_MAX_UPLOAD_BYTES = 512 * 1024 * 1024
 
 INFERENCE_JOBS_EAGER = False
@@ -145,12 +144,9 @@ LOGGING = {
     },
 }
 
-# Live feature extraction is experimental and disabled by default.
-VOICE_LIVE_CAPTURE_ENABLED = os.environ.get(
-    "VOICE_LIVE_CAPTURE_ENABLED", "0"
-).strip().lower() in {"1", "true", "yes", "on"}
-
-# Enable explicitly for the stored-feature research demonstration.
+# Shows previously saved legacy voice-screening results (read-only history) in
+# reports and patient pages. The voice classifier itself has been removed, so
+# nothing can create new results. Speech measurements do not use this setting.
 VOICE_SCREENING_ENABLED = os.environ.get(
     "VOICE_SCREENING_ENABLED", "0"
 ).strip().lower() in {"1", "true", "yes", "on"}

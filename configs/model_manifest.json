@@ -1,48 +1,6 @@
 {
   "schema_version": 1,
   "artifacts": {
-    "ml/voice/artifacts/voice_ensemble/metadata.json": {
-      "purpose": "Active voice screening metadata and scaler statistics",
-      "format": "json",
-      "runtime": {
-        "xgboost": "3.1.2"
-      },
-      "size": 7744,
-      "sha256": "131b5976dc85d447dd7c02163eb7bcc2e1e764900d833aea0c76bcd95e9d99de"
-    },
-    "ml/voice/artifacts/voice_ensemble/aliyun.json": {
-      "purpose": "Aliyun voice XGBoost model",
-      "format": "xgboost-json",
-      "runtime": {
-        "xgboost": "3.1.2"
-      },
-      "size": 322900,
-      "sha256": "1adb5acf2159fa8ad67edf79dea485e055fc68f7341ad71a4eee91125c752517"
-    },
-    "ml/voice/artifacts/voice_ensemble/tencent.json": {
-      "purpose": "Tencent voice XGBoost model",
-      "format": "xgboost-json",
-      "runtime": {
-        "xgboost": "3.1.2"
-      },
-      "size": 336412,
-      "sha256": "e48764b3237eace0c544cae939e61cd067556ec6f9822a3ba27415d234441e68"
-    },
-    "ml/voice/artifacts/voice_ensemble/xunfei.json": {
-      "purpose": "Xunfei voice XGBoost model",
-      "format": "xgboost-json",
-      "runtime": {
-        "xgboost": "3.1.2"
-      },
-      "size": 308771,
-      "sha256": "ca66faddc4375459ccc57e046b53872c973a3b329679644fe897e1019808be74"
-    },
-    "ml/voice/multimodal_finetuned.pt": {
-      "purpose": "Research-only multimodal checkpoint; not used by the web app",
-      "format": "pytorch-checkpoint",
-      "size": 314989593,
-      "sha256": "78f13ceda19fae8bdaa1472dbccbfc99cc0023322ef599ec612b9d17a945bd56"
-    },
     "models/artifacts/binary_v1/model.json": {
       "purpose": "Frozen binary Fusion Model metadata and pinned artifact hashes",
       "format": "json",

@@ -17,8 +17,9 @@ to prepare data, train models, and evaluate the frozen model.
 | Speech measurements | Validate audio, calculate descriptive quantities, and save measurement history | `ml/voice/biomarkers.py`, `django_app/core/services/voice_biomarkers.py` |
 | Configuration | Django profiles, research YAML, and artifact manifest | `django_app/mindful_curator/settings/`, `configs/` |
 
-The `ml/voice/` directory also contains legacy screening and research modules. It is not exclusively
-a thin runtime layer.
+`ml/voice/` now holds only the Speech measurement calculations (`biomarkers.py`) and the ADReSS
+feasibility analysis used by a research script (`adress_feasibility.py`). The older voice classifier
+and its training code were removed; they remain available in Git history before that removal.
 
 ## System architecture
 

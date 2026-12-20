@@ -923,7 +923,10 @@ class DoctorProfile(models.Model):
 
 
 class VoiceScreening(models.Model):
-    """A persisted result from ``ml.voice.pipeline.predict_voice``.
+    """A saved result from the retired voice classifier (its code has been removed).
+
+    Existing rows are kept as read-only history; nothing creates new ones.
+
 
     Until this model existed the pipeline's output was rendered once and then
     thrown away, so screening history, the reports view, and the risk

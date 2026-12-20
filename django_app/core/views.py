@@ -1,6 +1,5 @@
 import logging
 import mimetypes
-import uuid
 from datetime import datetime, time, timedelta
 from functools import wraps
 from pathlib import Path
@@ -11,7 +10,6 @@ from django.contrib.auth import login, logout
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
-from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.paginator import Paginator
 from django.db import IntegrityError, transaction
 from django.db.models import Avg, Count, Max, Q
@@ -22,14 +20,6 @@ from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_GET, require_POST
 
-from .diagnostics import (
-    predict_voice,
-)
-from ml.voice.cohort import (  # noqa: E402
-    CohortUnavailable,
-    predict_cohort_case,
-)
-from .errors import record_processing_error
 from .forms import (
     AppointmentDoctorChoiceForm,
     AppointmentForm,
@@ -42,10 +32,8 @@ from .forms import (
     MRIReviewReportForm,
     PatientRecordForm,
     PatientSignupForm,
-    QuestionnaireScreeningForm,
     ReminderForm,
     ReportForm,
-    VoiceOnlyTestForm,
     WellnessEntryForm,
 )
 from .models import (
@@ -70,12 +58,11 @@ from .models import (
 )
 from .services.access import accessible_mri_cases, is_approved_doctor
 from .services.nudges import build_nudges
-from .services.model_inputs import canonical_sex, encode_sex_for_voice
+from .services.model_inputs import canonical_sex
 from .templatetags.nf_humanize import humanize_transcript_source
 from .services.jobs import enqueue_mri_prediction
 from .services.evaluations import active_evaluation_case
 from .services.evidence import evidence_state, patient_timeline, report_model_evidence
-from .validators import validate_voice_upload
 
 logger = logging.getLogger(__name__)
 
@@ -184,57 +171,6 @@ AUTH_FIELD_CLASS = (
     "focus:outline-none focus:ring-2 focus:ring-primary/20"
 )
 
-QUESTIONNAIRE_SECTIONS = [
-    {
-        "title": "Personal Profile",
-        "description": "Use the same coded fields the lifestyle model was trained on.",
-        "fields": ["age", "gender", "ethnicity", "education_level", "height_cm", "weight_kg"],
-    },
-    {
-        "title": "Daily Habits",
-        "description": "These inputs mirror the lifestyle dataset ranges.",
-        "fields": ["smoking", "alcohol_consumption", "physical_activity", "diet_quality", "sleep_quality"],
-    },
-    {
-        "title": "Medical History",
-        "description": "Cardiovascular, metabolic, and injury indicators used by the screening model.",
-        "fields": [
-            "family_history_alzheimers",
-            "cardiovascular_disease",
-            "diabetes",
-            "depression",
-            "head_injury",
-            "hypertension",
-            "systolic_bp",
-            "diastolic_bp",
-            "cholesterol_total",
-            "cholesterol_ldl",
-            "cholesterol_hdl",
-            "cholesterol_triglycerides",
-        ],
-    },
-    {
-        "title": "Cognitive Signs",
-        "description": "Functional and symptom measures that line up with the training data.",
-        "fields": [
-            "mmse",
-            "functional_assessment",
-            "memory_complaints",
-            "behavioral_problems",
-            "adl",
-            "confusion",
-            "disorientation",
-            "personality_changes",
-            "difficulty_completing_tasks",
-            "forgetfulness",
-        ],
-    },
-    {
-        "title": "Voice Sample",
-        "description": "The final step captures audio and runs the same preprocessing and ensemble voice model used in the standalone prototype.",
-        "fields": ["voice_sample", "transcript"],
-    },
-]
 
 
 def build_layout_context(request, current_page):
@@ -320,21 +256,6 @@ def doctor_required(view_func):
             return redirect(f"{reverse('login')}?next={request.path}")
         if not is_doctor(request.user):
             raise PermissionDenied("This page is only available to clinicians.")
-        return view_func(request, *args, **kwargs)
-
-    return _wrapped
-
-
-def voice_feature_enabled(view_func):
-    """Block a voice-only view while VOICE_SCREENING_ENABLED is off."""
-
-    @wraps(view_func)
-    def _wrapped(request, *args, **kwargs):
-        if not settings.VOICE_SCREENING_ENABLED:
-            if request.method == "POST" or request.headers.get("x-requested-with") == "XMLHttpRequest":
-                return JsonResponse({"ok": False, "error": "Voice screening has been retired."}, status=410)
-            messages.info(request, "Voice screening has been retired from NeuroFuse.")
-            return redirect(role_home_url_name(request.user) if request.user.is_authenticated else "home")
         return view_func(request, *args, **kwargs)
 
     return _wrapped
@@ -1417,75 +1338,6 @@ def game_play(request):
 
 @login_required(login_url="login")
 @doctor_required
-@voice_feature_enabled
-def xgboost_screening(request):
-    form = QuestionnaireScreeningForm(
-        request.POST or None,
-        request.FILES or None,
-        user=request.user,
-    )
-    voice_result = None
-
-    if request.method == "POST" and form.is_valid():
-        voice_file = form.cleaned_data.get("voice_sample")
-        if voice_file:
-            raw_voice = voice_file.read()
-            voice_metadata = {
-                "age": form.cleaned_data.get("age"),
-                "sex": form.cleaned_data.get("gender"),
-                "mmse": form.cleaned_data.get("mmse"),
-                "transcript": form.cleaned_data.get("transcript", ""),
-            }
-
-            try:
-                voice_result = predict_voice(raw_voice, voice_metadata)
-                VoiceScreening.record(
-                    voice_result,
-                    user=request.user,
-                    patient=form.cleaned_data.get("patient"),
-                    source=VoiceScreening.Source.QUESTIONNAIRE,
-                    metadata=voice_metadata,
-                )
-                messages.success(request, "Voice screening completed.")
-            except Exception as exc:
-                err_msg = str(exc)
-                if "Voice screening quality gate failed" in err_msg:
-                    clean_msg = err_msg.replace("Voice screening quality gate failed: ", "")
-                    form.add_error("voice_sample", f"Voice screening quality gate failed: {clean_msg}")
-                else:
-                    reference = record_processing_error(
-                        logger, request, "voice_screening_failed", exc
-                    )
-                    form.add_error(
-                        None,
-                        f"Screening could not be completed. Reference: {reference}",
-                    )
-        else:
-            form.add_error("voice_sample", "Voice sample is required for this screening.")
-
-    # We mock questionnaire_sections to just contain voice form fields
-    questionnaire_sections = [
-        {
-            "title": "Voice Screening",
-            "description": "Voice-based cognitive decision support for clinician review.",
-            "bound_fields": [form[field_name] for field_name in ["patient", "age", "gender", "mmse", "voice_sample", "transcript"] if field_name in form.fields],
-        }
-    ]
-
-    return render_page(
-        request,
-        "pages/screening_questionnaire.html",
-        "xgboost_screening",
-        {
-            "questionnaire_form": form,
-            "questionnaire_sections": questionnaire_sections,
-            "lifestyle_result": None,
-            "voice_result": voice_result,
-        },
-    )
-
-@login_required(login_url="login")
-@doctor_required
 def screening_overview(request):
     """Clinician-first entry point for all assessment modalities."""
     patient_queryset = doctor_patients(request.user)
@@ -1552,425 +1404,6 @@ def screening_review_queue(request):
             "review_reports": reports,
         },
     )
-
-@login_required(login_url="login")
-@require_POST
-@voice_feature_enabled
-def validate_voice_sample(request):
-    voice_file = request.FILES.get("voice_sample")
-    if not voice_file:
-        return JsonResponse({"ok": False, "errors": "Voice sample is required."})
-
-    try:
-        validate_voice_upload(voice_file)
-        raw_voice = voice_file.read()
-        
-        # Get metadata fields
-        age = request.POST.get("age")
-        gender = request.POST.get("gender")
-        mmse = request.POST.get("mmse")
-
-        # Import ML functions
-        from ml.voice.pipeline import (
-            _validate_voice_gate,
-            coerce_optional_number,
-            extract_audio_feature_values,
-            preprocess_audio,
-        )
-
-        sample_rate, processed_audio = preprocess_audio(raw_voice)
-        audio_features, diagnostics = extract_audio_feature_values(sample_rate, processed_audio)
-
-        # Build combined features to format them for _validate_voice_gate
-        combined_features = {}
-        for key, val in [("age", age), ("sex", gender), ("mmse", mmse)]:
-            if val not in (None, ""):
-                combined_features[key] = coerce_optional_number(val)
-            else:
-                combined_features[key] = None
-
-        # Pass a dummy transcript to bypass transcript length checks during intermediate audio validation
-        dummy_transcript = "word " * 30
-        
-        _validate_voice_gate(
-            diagnostics=diagnostics,
-            metadata_features={
-                "age": combined_features.get("age"),
-                "sex": combined_features.get("sex"),
-                "mmse": combined_features.get("mmse"),
-            },
-            transcript_word_count=30,
-            transcript_text=dummy_transcript,
-        )
-        return JsonResponse({"ok": True})
-    except Exception as exc:
-        err_msg = str(exc)
-        if "Voice screening quality gate failed" in err_msg:
-            clean_msg = err_msg.replace("Voice screening quality gate failed: ", "")
-            return JsonResponse({"ok": False, "errors": clean_msg})
-        reference = record_processing_error(logger, request, "voice_validation_failed", exc)
-        return JsonResponse(
-            {"ok": False, "errors": f"Validation failed. Reference: {reference}"},
-            status=400,
-    )
-
-VOICE_DRAFT_SESSION_KEY = "voice_screening_draft"
-VOICE_DRAFT_DIR = "voice_drafts"
-VOICE_DRAFT_MAX_AGE = timedelta(hours=1)
-
-
-def _voice_draft_root():
-    root = (settings.MEDIA_ROOT / VOICE_DRAFT_DIR).resolve()
-    root.mkdir(parents=True, exist_ok=True)
-    return root
-
-
-def _discard_voice_draft(request):
-    draft = request.session.pop(VOICE_DRAFT_SESSION_KEY, None)
-    request.session.modified = True
-    if not draft:
-        return
-    token = str(draft.get("token", ""))
-    path = _voice_draft_root() / f"{token}.wav"
-    if path.parent == _voice_draft_root() and path.exists():
-        path.unlink()
-
-
-def _store_voice_draft(request, upload):
-    _discard_voice_draft(request)
-    token = uuid.uuid4().hex
-    path = _voice_draft_root() / f"{token}.wav"
-    with path.open("wb") as target:
-        for chunk in upload.chunks():
-            target.write(chunk)
-    upload.seek(0)
-    request.session[VOICE_DRAFT_SESSION_KEY] = {
-        "token": token,
-        "name": Path(upload.name).name,
-        "created_at": timezone.now().timestamp(),
-        "form_data": {
-            key: request.POST.get(key, "")
-            for key in ("patient", "age", "gender", "mmse", "transcript")
-        },
-    }
-    request.session.modified = True
-    return path
-
-
-def _load_voice_draft(request):
-    draft = request.session.get(VOICE_DRAFT_SESSION_KEY)
-    if not draft:
-        return None
-    if timezone.now().timestamp() - float(draft.get("created_at", 0)) > VOICE_DRAFT_MAX_AGE.total_seconds():
-        _discard_voice_draft(request)
-        return None
-    token = str(draft.get("token", ""))
-    if len(token) != 32 or any(character not in "0123456789abcdef" for character in token):
-        _discard_voice_draft(request)
-        return None
-    path = _voice_draft_root() / f"{token}.wav"
-    if not path.is_file():
-        _discard_voice_draft(request)
-        return None
-    return SimpleUploadedFile(
-        draft.get("name") or "voice-recording.wav",
-        path.read_bytes(),
-        content_type="audio/wav",
-    )
-
-
-def _safe_adress_path(raw_path):
-    """Resolve a stored ADReSS wav/transcript path only if it stays inside
-    the extracted research-data tree (same sandboxing approach as the MRI
-    demo fixtures)."""
-    if not raw_path:
-        return None
-    safe_root = (settings.REPO_ROOT / "ADReSS-IS2020-data" / "ADReSS-IS2020-data").resolve()
-    try:
-        candidate = Path(raw_path).resolve()
-    except (OSError, ValueError):
-        return None
-    if not candidate.is_file():
-        return None
-    try:
-        candidate.relative_to(safe_root)
-    except ValueError:
-        return None
-    return candidate
-
-@login_required(login_url="login")
-@doctor_required
-@require_GET
-@voice_feature_enabled
-def voice_patient_clinical_context(request, patient_id):
-    """Live clinical-input coverage for the Voice form, plus whether this
-    patient has a paired ADReSS demo recording that can be preloaded."""
-    patient = get_object_or_404(doctor_patients(request.user), pk=patient_id)
-    values = _clinical_snapshot_coverage(patient)
-
-    age = values.get("age_at_visit")
-    mmse = values.get("MMSE")
-    gender = None
-    sex_value = values.get("sex") or (patient.sex if patient.sex != Patient.Sex.UNKNOWN else None)
-    if sex_value:
-        try:
-            encoded = encode_sex_for_voice(sex_value)
-            gender = int(encoded) if encoded is not None else None
-        except ValueError:
-            gender = None
-
-    available_count = sum(1 for value in (age, gender, mmse) if value is not None)
-
-    demo_wav = demo_transcript_text = demo_group = None
-    for snapshot in patient.clinical_feature_snapshots.order_by("-recorded_date"):
-        meta = snapshot.research_metadata or {}
-        wav_path = _safe_adress_path(meta.get("demo_voice_wav"))
-        if wav_path:
-            demo_wav = wav_path.name
-            demo_transcript_text = meta.get("demo_voice_transcript_text") or ""
-            demo_group = meta.get("demo_voice_group") or ""
-            break
-
-    return JsonResponse({
-        "patient_id": patient.pk,
-        "patient_name": patient.full_name,
-        "source_dataset": patient.source_dataset,
-        "is_demo": patient.is_demo,
-        "age": age,
-        "gender": gender,
-        "mmse": mmse,
-        "available_count": available_count,
-        "total_fields": 3,
-        "demo_recording_available": bool(demo_wav),
-        "demo_recording_name": demo_wav,
-        "demo_transcript_text": demo_transcript_text,
-        "demo_group": demo_group,
-    })
-
-@login_required(login_url="login")
-@doctor_required
-@voice_feature_enabled
-def voice_test(request):
-    files = request.FILES.copy()
-    data = request.POST.copy() if request.method == "POST" else request.POST
-    uploaded = files.get("voice_sample")
-    if request.method == "POST" and not uploaded and request.POST.get("demo_voice_sample"):
-        import json
-        manifest = settings.REPO_ROOT / "docs" / "voice-demo-manifest.json"
-        subject = request.POST.get("demo_voice_sample")
-        try:
-            item = next(item for item in json.loads(manifest.read_text(encoding="utf-8")) if item["subject"] == subject)
-            audio_path = settings.REPO_ROOT / item["wav"]
-            files["voice_sample"] = SimpleUploadedFile(audio_path.name, audio_path.read_bytes(), content_type="audio/wav")
-            if not data.get("transcript"):
-                data["transcript"] = item.get("transcript", "")
-        except (OSError, ValueError, StopIteration, KeyError):
-            pass
-    elif request.method == "POST" and not uploaded and data.get("patient_demo_voice") and data.get("patient"):
-        # The clinician kept the recording that was automatically matched to
-        # this imported ADReSS demo patient -- re-resolve it server-side from
-        # the patient's own snapshot, never from a client-sent path.
-        patient_for_demo = doctor_patients(request.user).filter(pk=data.get("patient")).first()
-        if patient_for_demo:
-            for snapshot in patient_for_demo.clinical_feature_snapshots.order_by("-recorded_date"):
-                meta = snapshot.research_metadata or {}
-                wav_path = _safe_adress_path(meta.get("demo_voice_wav"))
-                if wav_path:
-                    files["voice_sample"] = SimpleUploadedFile(wav_path.name, wav_path.read_bytes(), content_type="audio/wav")
-                    if not data.get("transcript"):
-                        data["transcript"] = meta.get("demo_voice_transcript_text", "")
-                    break
-    draft = request.session.get(VOICE_DRAFT_SESSION_KEY) or {}
-    if request.method == "POST" and uploaded:
-        _store_voice_draft(request, uploaded)
-    elif request.method == "POST" and not uploaded:
-        restored = _load_voice_draft(request)
-        if restored:
-            files["voice_sample"] = restored
-
-    initial = draft.get("form_data", {}) if request.method == "GET" else None
-    form = VoiceOnlyTestForm(
-        data or None,
-        files or None,
-        user=request.user,
-        initial=initial,
-    )
-    voice_result = None
-
-    if request.method == "POST" and form.is_valid() and form.cleaned_data.get("cohort_case"):
-        # Evaluation-cohort mode. `features.py` cannot reproduce the scale of the
-        # published feature set (the study's extractor was never released), so
-        # scoring live audio pins every sample to the probability floor. Here we
-        # score the subject's stored feature row instead -- the same input the
-        # model was validated on -- against a model held out from that row.
-        case_id = form.cleaned_data["cohort_case"]
-        try:
-            voice_result = predict_cohort_case(case_id)
-            patient = form.cleaned_data.get("patient")
-            evaluation_case = (
-                active_evaluation_case(patient, request.user)
-                if patient and is_approved_doctor(request.user)
-                else None
-            )
-            model_run = ModelRun.objects.create(
-                evaluation_case=evaluation_case,
-                patient=patient,
-                clinical_snapshot=(
-                    ClinicalFeatureSnapshot.objects.filter(patient=patient).first() if patient else None
-                ),
-                source_dataset="ADReSS-IS2020",
-                external_subject_id=str(case_id),
-                input_filename=f"evaluation-case-{case_id}",
-                modality=ModelRun.Modality.VOICE,
-                model_name="NeuroFuse voice assessment (evaluation cohort)",
-                model_version=str(voice_result.get("model_source"))[:80],
-                pipeline_version="cohort-row",
-                input_snapshot={
-                    "mode": "cohort",
-                    "case_id": str(case_id),
-                    "age": voice_result.get("age"),
-                    "sex": voice_result.get("sex"),
-                    "mmse": voice_result.get("mmse"),
-                },
-                status=ModelRun.Status.COMPLETE,
-                output_payload=voice_result,
-                created_by=request.user,
-                started_at=timezone.now(),
-                finished_at=timezone.now(),
-            )
-            VoiceScreening.record(
-                voice_result,
-                user=request.user,
-                patient=patient,
-                evaluation_case=evaluation_case,
-                model_run=model_run,
-                source=VoiceScreening.Source.VOICE_TEST,
-                metadata={
-                    "age": voice_result.get("age"),
-                    "sex": voice_result.get("sex"),
-                    "mmse": voice_result.get("mmse"),
-                },
-            )
-            messages.success(request, f"Scored evaluation case {case_id}.")
-        except KeyError:
-            form.add_error("cohort_case", "That evaluation case is not in the test split.")
-        except CohortUnavailable as exc:
-            form.add_error("cohort_case", str(exc))
-        except Exception as exc:
-            reference = record_processing_error(logger, request, "voice_cohort_failed", exc)
-            form.add_error(None, f"Evaluation case scoring failed. Reference: {reference}")
-
-    elif request.method == "POST" and form.is_valid() and not getattr(
-        settings, "VOICE_LIVE_CAPTURE_ENABLED", False
-    ):
-        form.add_error(
-            None,
-            "Live voice capture is disabled. Feature extraction from raw audio cannot "
-            "reproduce the scale of the published training features, so the resulting "
-            "score is not usable. Select an evaluation case instead.",
-        )
-
-    elif request.method == "POST" and form.is_valid():
-        voice_file = form.cleaned_data["voice_sample"]
-        raw_voice = voice_file.read()
-        voice_metadata = {
-            "age": form.cleaned_data.get("age"),
-            "sex": form.cleaned_data.get("gender"),
-            "mmse": form.cleaned_data.get("mmse"),
-            "transcript": form.cleaned_data.get("transcript", ""),
-        }
-        try:
-            voice_result = predict_voice(raw_voice, voice_metadata)
-            patient = form.cleaned_data.get("patient")
-            evaluation_case = (
-                active_evaluation_case(patient, request.user)
-                if patient and is_approved_doctor(request.user)
-                else None
-            )
-            model_run = ModelRun.objects.create(
-                evaluation_case=evaluation_case,
-                patient=patient,
-                clinical_snapshot=(ClinicalFeatureSnapshot.objects.filter(patient=patient).first() if patient else None),
-                source_dataset=(patient.source_dataset if patient else ""),
-                external_subject_id=(patient.external_subject_id if patient else ""),
-                input_filename=Path(getattr(voice_file, "name", "voice-sample")).name,
-                modality=ModelRun.Modality.VOICE,
-                model_name="NeuroFuse voice assessment",
-                model_version=str(voice_result.get("model_source") or "configured-runtime")[:80],
-                pipeline_version="django-request",
-                input_snapshot={
-                    "age": voice_metadata.get("age"),
-                    "sex": voice_metadata.get("sex"),
-                    "mmse": voice_metadata.get("mmse"),
-                    "transcript": voice_metadata.get("transcript", ""),
-                    "filename": Path(getattr(voice_file, "name", "voice-sample")).name,
-                    "source_dataset": patient.source_dataset if patient else "",
-                    "external_subject_id": patient.external_subject_id if patient else "",
-                },
-                status=ModelRun.Status.COMPLETE,
-                quality_control=voice_result.get("reliability") or {},
-                output_payload=voice_result,
-                created_by=request.user,
-                started_at=timezone.now(),
-                finished_at=timezone.now(),
-            )
-            VoiceScreening.record(
-                voice_result,
-                user=request.user,
-                patient=patient,
-                evaluation_case=evaluation_case,
-                model_run=model_run,
-                source=VoiceScreening.Source.VOICE_TEST,
-                metadata=voice_metadata,
-            )
-            if patient:
-                snapshot_values = {
-                    "age_at_visit": voice_metadata["age"],
-                    "sex": "male" if voice_metadata["sex"] == 0 else "female" if voice_metadata["sex"] == 1 else None,
-                    "MMSE": voice_metadata["mmse"],
-                }
-                ClinicalFeatureSnapshot.objects.update_or_create(
-                    patient=patient, source="clinician", source_dataset="", external_subject_id="",
-                    defaults={"evaluation_case": evaluation_case, "recorded_date": timezone.localdate(), "created_by": request.user, "values": {k: v for k, v in snapshot_values.items() if v is not None}},
-                )
-                model_run.clinical_snapshot = ClinicalFeatureSnapshot.objects.filter(patient=patient).first()
-                model_run.save(update_fields=["clinical_snapshot"])
-            _discard_voice_draft(request)
-            messages.success(request, "Voice model test completed.")
-        except Exception as exc:
-            reference = record_processing_error(logger, request, "voice_test_failed", exc)
-            form.add_error(None, f"Voice test failed. Reference: {reference}")
-
-    return render_page(
-        request,
-        "pages/voice_test.html",
-        "voice_test",
-        {
-            "voice_test_form": form,
-            "voice_result": voice_result,
-            "voice_live_capture_enabled": getattr(settings, "VOICE_LIVE_CAPTURE_ENABLED", False),
-            "screening_history": (
-                VoiceScreening.objects.filter(user=request.user)[:10]
-                if request.user.is_authenticated
-                else []
-            ),
-            "voice_draft_available": bool(request.session.get(VOICE_DRAFT_SESSION_KEY)),
-            "voice_draft_name": (request.session.get(VOICE_DRAFT_SESSION_KEY) or {}).get("name", ""),
-        },
-    )
-
-@login_required(login_url="login")
-@doctor_required
-@voice_feature_enabled
-def screening_voice(request):
-    """Canonical clinician voice route; remote assignment can use legacy flow."""
-    return voice_test(request)
-
-# --- Clinical: patient records -------------------------------------------
-#
-# Every view here is doctor-only AND scoped to the signed-in clinician's own
-# patients. The scoping is the part that matters: without it any doctor could
-# read another doctor's roster by guessing an id.
 
 def visible_appointments(user):
     """Appointments this user may see.

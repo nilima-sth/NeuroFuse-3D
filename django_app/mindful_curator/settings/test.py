@@ -16,9 +16,9 @@ EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
 INFERENCE_JOBS_EAGER = False
 MRI_FUSION_ENABLED = False  # Individual integration tests enable the new route explicitly.
 
-# The voice screening code is retired from the product but still in the tree;
-# keep it enabled here so the existing suite keeps covering it. Tests that check
-# the disabled behaviour override this to False.
+# The voice classifier has been removed. This flag only shows saved legacy
+# results (read-only history), so keep it on here to cover that display. Tests
+# that check the hidden behaviour override it to False.
 VOICE_SCREENING_ENABLED = True
 
 LOGGING["root"]["level"] = "WARNING"  # noqa: F405

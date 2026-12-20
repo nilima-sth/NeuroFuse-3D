@@ -1,7 +1,7 @@
 {% extends "base_nf.html" %}
 {% block title %}Home | NeuroFuse-3D{% endblock %}
 {% block page_title %}{% if nf_is_doctor %}Clinical workspace{% else %}Home{% endif %}{% endblock %}
-{% block page_actions %}{% if nf_is_doctor %}{% if voice_enabled %}<a class="nf-btn nf-btn--ghost" href="{% url 'screening_voice' %}"><i class="fas fa-microphone" aria-hidden="true"></i>Voice assessment</a>{% endif %}{% else %}<a class="nf-btn" href="{% url 'appointments' %}"><i class="fas fa-calendar-check" aria-hidden="true"></i>Appointments</a>{% endif %}{% endblock %}
+{% block page_actions %}{% if not nf_is_doctor %}<a class="nf-btn" href="{% url 'appointments' %}"><i class="fas fa-calendar-check" aria-hidden="true"></i>Appointments</a>{% endif %}{% endblock %}
 {% block content %}
 {% if nf_is_doctor %}
 <header class="nf-dashboard-intro">
@@ -13,7 +13,6 @@
 </header>
 <div class="nf-dashboard-actions">
   <a class="nf-action-tile nf-action-tile--mri" href="{% url 'screening_mri' %}"><i class="fas fa-file-medical" aria-hidden="true"></i><span><strong>Start MRI analysis</strong><small>Submit a 3D NIfTI scan</small></span></a>
-  {% if voice_enabled %}<a class="nf-action-tile nf-action-tile--voice" href="{% url 'screening_voice' %}"><i class="fas fa-microphone" aria-hidden="true"></i><span><strong>Start voice assessment</strong><small>Record or upload a sample</small></span></a>{% endif %}
   <a class="nf-action-tile nf-action-tile--review" href="{% url 'screening_review_queue' %}"><i class="fas fa-list-check" aria-hidden="true"></i><span><strong>Open review queue</strong><small>See work requiring attention</small></span></a>
   <a class="nf-action-tile nf-action-tile--schedule" href="{% url 'doctor_schedule' %}"><i class="fas fa-calendar-days" aria-hidden="true"></i><span><strong>Schedule</strong>{% if upcoming_appointments %}<small>Next: {{ upcoming_appointments.0.patient_name }} · {{ upcoming_appointments.0.appointment_date|date:"j M" }} · {{ upcoming_appointments.0.get_time_window_display }}</small>{% else %}<small>No upcoming appointments</small>{% endif %}</span></a>
 </div>

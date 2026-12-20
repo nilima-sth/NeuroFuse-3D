@@ -13,9 +13,6 @@ class PatientClinicianRouteDenialTests(TestCase):
     GET_ROUTES = (
         ("screening_overview", ()),
         ("screening_mri", ()),
-        ("screening_voice", ()),
-        ("voice_test", ()),
-        ("xgboost_screening", ()),
         ("screening_processing", ()),
         ("screening_review_queue", ()),
         ("patient_list", ()),
@@ -36,7 +33,6 @@ class PatientClinicianRouteDenialTests(TestCase):
         ("mri_pending_cases", ()),
         ("mri_scan_clinical_context", ()),
         ("mri_patient_clinical_context", (999_999,)),
-        ("voice_patient_clinical_context", (999_999,)),
         ("protected_media", ("mri_scans/missing.nii",)),
     )
 

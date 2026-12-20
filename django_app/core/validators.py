@@ -20,14 +20,6 @@ def _read_nifti_header(upload):
         upload.seek(position)
 
 
-def validate_voice_upload(upload):
-    if not upload or upload.size <= 0:
-        raise forms.ValidationError("Upload a non-empty voice recording.")
-    if upload.size > settings.VOICE_MAX_UPLOAD_BYTES:
-        raise forms.ValidationError("Voice recordings must be 30 MB or smaller.")
-    return upload
-
-
 def validate_mri_upload(upload):
     if not upload or upload.size <= 0:
         raise forms.ValidationError("Upload a non-empty NIfTI MRI file.")

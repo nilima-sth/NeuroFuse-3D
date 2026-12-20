@@ -2,6 +2,6 @@
 {% block title %}Processing · NeuroFuse-3D{% endblock %}
 {% block page_title %}Screening / Processing{% endblock %}
 {% block content %}
-<div class="nf-secondary-nav" aria-label="Screening sections"><a href="{% url 'screening_overview' %}">Overview</a><a href="{% url 'screening_mri' %}">MRI analysis</a>{% if voice_enabled %}<a href="{% url 'screening_voice' %}">Voice assessment</a>{% endif %}<a class="is-active" href="{% url 'screening_processing' %}">Processing</a><a href="{% url 'screening_review_queue' %}">Review queue</a></div>
+<div class="nf-secondary-nav" aria-label="Screening sections"><a href="{% url 'screening_overview' %}">Overview</a><a href="{% url 'screening_mri' %}">MRI analysis</a><a class="is-active" href="{% url 'screening_processing' %}">Processing</a><a href="{% url 'screening_review_queue' %}">Review queue</a></div>
 <section class="nf-card"><p class="nf-eyebrow">Async work</p><h1 class="nf-card-title">Processing queue</h1>{% if jobs %}<div class="nf-scroll-x"><table class="nf-table"><thead><tr><th>Patient</th><th>Modality</th><th>Status</th><th>Attempts</th><th>Updated</th></tr></thead><tbody>{% for job in jobs %}<tr><td>{{ job.mri_case.patient.full_name|default:"Unlinked" }}</td><td>{{ job.get_job_type_display }}</td><td>{{ job.get_status_display }}</td><td>{{ job.attempts }}</td><td>{{ job.updated_at|date:"M j, Y H:i" }}</td></tr>{% endfor %}</tbody></table></div>{% else %}<p class="nf-empty">No MRI jobs are currently queued or recently processed.</p>{% endif %}</section>
 {% endblock %}

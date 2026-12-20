@@ -14,7 +14,7 @@ from .models import (
     UserProfile,
 )
 from .services.evaluations import active_evaluation_case
-from .services.model_inputs import encode_sex_for_mri, encode_sex_for_voice
+from .services.model_inputs import encode_sex_for_mri
 from .test_factories import make_doctor, make_patient, make_user
 
 User = get_user_model()
@@ -38,8 +38,6 @@ class ClinicalDomainTests(TestCase):
     def test_model_specific_sex_encoding_does_not_change_clinical_value(self):
         self.assertEqual(encode_sex_for_mri("male"), 1.0)
         self.assertEqual(encode_sex_for_mri("female"), 2.0)
-        self.assertEqual(encode_sex_for_voice("male"), 0.0)
-        self.assertEqual(encode_sex_for_voice("female"), 1.0)
         self.assertIsNone(encode_sex_for_mri("unknown"))
 
     def test_clinical_records_and_model_run_are_linked(self):
@@ -92,7 +90,6 @@ class ClinicalDomainTests(TestCase):
         patient_user = make_user("domain-patient@example.com")
         self.client.force_login(patient_user)
         self.assertEqual(self.client.get(reverse("screening_mri")).status_code, 403)
-        self.assertEqual(self.client.get(reverse("screening_voice")).status_code, 403)
 
         self.client.force_login(self.doctor)
         self.assertEqual(self.client.get(reverse("screening_overview")).status_code, 200)
